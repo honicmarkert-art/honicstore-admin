@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -18,7 +18,7 @@ import {
   type PackageBlock,
 } from "@/lib/package-invoice"
 import { COMPANY_ADDRESS_DEFAULT, COMPANY_ADDRESS_FOOTER, LOGO_PUBLIC_URL } from "@/lib/technical-report-defaults"
-import { sameClientName } from "@/lib/invoice-sequence"
+import { InvoiceWebsiteField, WWW_STORE_WEBSITE, invoiceWebsiteHost } from "@/components/invoice-website-field"
 
 const BLUE = "#184a96"
 
@@ -104,7 +104,7 @@ function companyDefaults(): Omit<PackageDraft, "id" | "invoiceNumber" | "clientN
     fromName: "Honic Company Store",
     companyTagline: "ONLINE RETAIL",
     fromAddress: COMPANY_ADDRESS_DEFAULT,
-    companyWebsite: "honiccompanystore.com",
+    companyWebsite: WWW_STORE_WEBSITE,
     footerPhone: "+255 786 957 939",
     footerEmail: "support@honiccompany.com",
     footerAddress: COMPANY_ADDRESS_FOOTER,
@@ -158,7 +158,7 @@ function draftFromInvoice(invoice: any): PackageDraft {
     fromName: String(payload.fromName || defaults.fromName),
     companyTagline: String(payload.companyTagline || defaults.companyTagline),
     fromAddress: String(payload.fromAddress || defaults.fromAddress),
-    companyWebsite: String(payload.companyWebsite || defaults.companyWebsite),
+    companyWebsite: invoiceWebsiteHost(String(payload.companyWebsite || ""), defaults.companyWebsite),
     footerPhone: String(payload.footerPhone || defaults.footerPhone),
     footerEmail: String(payload.footerEmail || defaults.footerEmail),
     footerAddress: String(payload.footerAddress || defaults.footerAddress),
@@ -388,7 +388,6 @@ export default function PackageInvoicesPage() {
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<PackageDraft | null>(null)
-  const nameBaseline = useRef({ id: "", name: "", number: "" })
 
   const packageRows = useMemo(() => rows.filter((row) => isPackagePayload(row.payload)), [rows])
 
@@ -447,7 +446,6 @@ export default function PackageInvoicesPage() {
           return
         }
         const loaded = draftFromInvoice(data.invoice)
-        nameBaseline.current = { id: loaded.id || "", name: loaded.clientName, number: loaded.invoiceNumber }
         setDraft(loaded)
       } catch (loadError) {
         if (!controller.signal.aborted) {
@@ -464,19 +462,10 @@ export default function PackageInvoicesPage() {
   const draftClientName = draft?.clientName || ""
   const draftId = draft?.id || ""
   useEffect(() => {
-    if (docLoading) return
+    if (docLoading || draftId) return
     const name = draftClientName.trim()
-    const id = draftId
     if (!name) {
-      setDraft((current) => (current && current.invoiceNumber ? { ...current, invoiceNumber: "" } : current))
-      return
-    }
-    const baseline = nameBaseline.current
-    if (id && baseline.id === id && sameClientName(baseline.name, name)) {
-      setDraft((current) => {
-        if (!current || !baseline.number || current.invoiceNumber === baseline.number) return current
-        return { ...current, invoiceNumber: baseline.number }
-      })
+      setDraft((current) => (current && !current.id && current.invoiceNumber ? { ...current, invoiceNumber: "" } : current))
       return
     }
     let cancelled = false
@@ -565,7 +554,6 @@ export default function PackageInvoicesPage() {
   const startNew = () => {
     setCreating(true)
     setError(null)
-    nameBaseline.current = { id: "", name: "", number: "" }
     setDraft(blankDraft())
     router.push("/dashboard/invoices/packages")
   }
@@ -635,7 +623,6 @@ export default function PackageInvoicesPage() {
       if (!res.ok || !data?.success) throw new Error(data?.error || data?.details || "Failed to save invoice")
       const nextId = String(data?.invoice?.id || draft.id || "")
       const nextNumber = String(data?.invoice?.invoice_number || draft.invoiceNumber)
-      nameBaseline.current = { id: nextId, name: clientName, number: nextNumber }
       toast({ title: "Package invoice saved", description: `${nextNumber} saved for ${clientName}.` })
       setCreating(false)
       setReloadTick((tick) => tick + 1)
@@ -714,6 +701,12 @@ export default function PackageInvoicesPage() {
               <div className="sm:text-right">
                 <p className="text-xl font-extrabold uppercase tracking-wide" style={{ color: BLUE }}>Service packages</p>
                 <p className="text-sm text-slate-600">{draft.invoiceNumber || "New invoice"}</p>
+                <div className="mt-1">
+                  <InvoiceWebsiteField
+                    value={draft.companyWebsite}
+                    onChange={(companyWebsite) => setDraft({ ...draft, companyWebsite })}
+                  />
+                </div>
               </div>
             </header>
             <div className="h-1" style={{ background: BLUE }} />

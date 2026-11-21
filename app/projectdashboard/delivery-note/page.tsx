@@ -12,7 +12,7 @@ export default function ProjectDashboardDeliveryNotePage() {
       initialValues={{
         fromName: "Honic Company Limited",
         companyTagline: "INOVATIONS AND RESEARCH",
-        companyWebsite: "inova.honiccompany.com",
+        companyWebsite: "share.honiccompany.com",
       }}
     />
   )

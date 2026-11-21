@@ -119,7 +119,7 @@ function dedupeCatalogRows(rows: RawCatalogRow[]) {
 async function fetchInvoicesForScope(supabase: any, scope: "project" | "main" | "all") {
   let query = supabase
     .from(INVOICES_TABLE)
-    .select(SLIM_INVOICE_SELECT)
+    .select("created_at, payload")
     .order("created_at", { ascending: false })
     .limit(200)
     .or("payload->>usageTrackingRecord.is.null,payload->>usageTrackingRecord.eq.false")

@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { previousProjectPage } from "@/lib/project-page-history"
@@ -71,8 +72,8 @@ export default function EnterProjectUsagePage() {
             Save used amounts for component, prototype, and service for this client.
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={() => router.push(previousProjectPage(`${pathname}${window.location.search}`))}>
-          Back
+        <Button asChild variant="outline">
+          <Link href="/projectdashboard/usage">Back to usage table</Link>
         </Button>
       </div>
 

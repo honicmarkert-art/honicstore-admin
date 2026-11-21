@@ -107,10 +107,10 @@ export function Footer() {
   }
 
   const socialLinks = [
-    { name: 'Facebook', icon: <Facebook className="w-5 h-5" />, href: process.env.NEXT_PUBLIC_FACEBOOK_URL || '' },
-    { name: 'Instagram', icon: <Instagram className="w-5 h-5" />, href: process.env.NEXT_PUBLIC_INSTAGRAM_URL || '' },
-    { name: 'YouTube', icon: <Youtube className="w-5 h-5" />, href: process.env.NEXT_PUBLIC_YOUTUBE_URL || '' },
-  ].filter((social) => /^https?:\/\//i.test(social.href))
+    { name: 'Facebook', icon: <Facebook className="w-5 h-5" />, href: process.env.NEXT_PUBLIC_FACEBOOK_URL || '/social/facebook' },
+    { name: 'Instagram', icon: <Instagram className="w-5 h-5" />, href: process.env.NEXT_PUBLIC_INSTAGRAM_URL || '/social/instagram' },
+    { name: 'YouTube', icon: <Youtube className="w-5 h-5" />, href: process.env.NEXT_PUBLIC_YOUTUBE_URL || '/social/youtube' }
+  ]
 
   return (
     <footer className="bg-gray-950 text-gray-300" suppressHydrationWarning>

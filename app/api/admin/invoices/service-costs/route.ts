@@ -66,7 +66,7 @@ function allocateToSchedule(totalPaid: number, schedule: number[]): number[] {
 async function fetchInvoicesForScope(supabase: any, scope: "project" | "main" | "all", year: number | null) {
   let query = supabase
     .from(INVOICES_TABLE)
-    .select(SLIM_INVOICE_SELECT)
+    .select("id, invoice_number, client_name, grand_total, tax_amount, issue_date, created_at, payload")
     .order("issue_date", { ascending: false })
     .limit(1000)
     .or("payload->>hiddenFromList.is.null,payload->>hiddenFromList.eq.false")

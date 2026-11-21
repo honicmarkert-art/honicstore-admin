@@ -325,18 +325,8 @@ export default function SavedInvoiceDetailPage() {
           <h1 className="text-3xl font-bold tracking-tight">Payments</h1>
           <p className={cn("mt-1 text-sm", themeClasses.textNeutralSecondary)}>Record payments made and track due balance.</p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            if (pathname?.startsWith("/projectdashboard")) {
-              router.push(previousProjectPage(`${pathname}${window.location.search}`))
-              return
-            }
-            router.push(`${listBasePath}?scope=${scope}`)
-          }}
-        >
-          Back
+        <Button asChild variant="outline">
+          <Link href={`${listBasePath}?scope=${scope}`}>Back to list</Link>
         </Button>
       </div>
 

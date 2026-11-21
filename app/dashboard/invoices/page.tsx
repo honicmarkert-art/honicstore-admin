@@ -11,9 +11,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { getDeliveryNotePreset, getDeliveryNotePresetByReference, applyDocumentPricesToItems, presetToSourceLinePrices, type SourceLinePrice } from "@/lib/delivery-note-presets"
 import { isAutoCategoryReference, referenceMatchesCategory } from "@/lib/project-reference"
-import { sameClientName } from "@/lib/invoice-sequence"
 import { LOGO_PUBLIC_URL, COMPANY_ADDRESS_DEFAULT, COMPANY_ADDRESS_FOOTER } from "@/lib/technical-report-defaults"
 import { previousProjectPage } from "@/lib/project-page-history"
+import { InvoiceWebsiteField, WWW_STORE_WEBSITE, invoiceWebsiteHost } from "@/components/invoice-website-field"
 import { readSessionCache, writeSessionCache } from "@/lib/session-read-cache"
 import { useTheme } from "@/hooks/use-theme"
 import { useToast } from "@/hooks/use-toast"
@@ -689,7 +689,7 @@ export default function AdminInvoicesPage({
   const [fromEmail, setFromEmail] = useState("support@honiccompany.com")
   const [fromPhone, setFromPhone] = useState("+255 786 957 939")
   const [fromAddress, setFromAddress] = useState(initialValues?.fromAddress ?? COMPANY_ADDRESS_DEFAULT)
-  const [companyWebsite, setCompanyWebsite] = useState(initialValues?.companyWebsite ?? "honiccompanystore.com")
+  const [companyWebsite, setCompanyWebsite] = useState(initialValues?.companyWebsite ?? WWW_STORE_WEBSITE)
   const [invoiceLogo, setInvoiceLogo] = useState<string>(LOGO_PUBLIC_URL)
   const [signatureImage, setSignatureImage] = useState<string>("")
   const [stampImage, setStampImage] = useState<string>("")
@@ -719,7 +719,6 @@ export default function AdminInvoicesPage({
   const [showClientApproval, setShowClientApproval] = useState(false)
   const [projectCategory, setProjectCategory] = useState("")
   const nextReferenceCache = useRef<Record<string, string>>({})
-  const numberBaseline = useRef({ id: "", name: "", number: "" })
   const [items, setItems] = useState<InvoiceItem[]>([
     {
       id: "1",
@@ -771,7 +770,6 @@ export default function AdminInvoicesPage({
 
         const loadedName = String(inv?.client_name || p.clientName || "")
         const loadedNumber = String(inv?.invoice_number || p.invoiceNumber || "")
-        numberBaseline.current = { id: savedInvoiceId, name: loadedName, number: loadedNumber }
         setInvoiceNumber(loadedNumber)
         const savedKind = String(p.documentKind || "invoice")
         setDocumentKind(savedKind === "quotation" || savedKind === "delivery_note" ? (savedKind as DocumentKind) : "invoice")
@@ -789,7 +787,7 @@ export default function AdminInvoicesPage({
         setFromEmail(String(p.fromEmail || fromEmail))
         setFromPhone(String(p.fromPhone || fromPhone))
         setFromAddress(String(p.fromAddress || fromAddress || COMPANY_ADDRESS_DEFAULT))
-        setCompanyWebsite(String(p.companyWebsite || companyWebsite))
+        setCompanyWebsite(invoiceWebsiteHost(String(p.companyWebsite || ""), initialValues?.companyWebsite || WWW_STORE_WEBSITE))
         setCompanyTagline(String(p.companyTagline || companyTagline))
         setSignerName(String(p.signerName || signerName))
         setSignerTitle(String(p.signerTitle || "") === "Administrator" || !String(p.signerTitle || "").trim() ? "Abdulaziz Halekwa G." : String(p.signerTitle))
@@ -1153,16 +1151,9 @@ export default function AdminInvoicesPage({
   }, [projectCategory, dashboardScope, documentKind, isLoadingSavedInvoice, isPreviewOnly])
 
   useEffect(() => {
-    if (isLoadingSavedInvoice || isPreviewOnly) return
+    if (savedInvoiceId || isLoadingSavedInvoice || isPreviewOnly) return
     const clientName = billToName.trim()
-    if (savedInvoiceId) {
-      if (documentKind !== "invoice" || !clientName) return
-      const baseline = numberBaseline.current
-      if (baseline.id === savedInvoiceId && sameClientName(baseline.name, clientName)) {
-        if (baseline.number) setInvoiceNumber(baseline.number)
-        return
-      }
-    } else if (documentKind === "invoice" && !clientName) {
+    if (documentKind === "invoice" && !clientName) {
       setInvoiceNumber("")
       return
     }
@@ -2361,13 +2352,7 @@ export default function AdminInvoicesPage({
         throw new Error(data?.error || data?.details || "Failed to save invoice")
       }
       if (data?.invoice?.invoice_number) {
-        const savedNumber = String(data.invoice.invoice_number)
-        setInvoiceNumber(savedNumber)
-        numberBaseline.current = {
-          id: String(data.invoice.id || savedInvoiceId || ""),
-          name: billToName.trim(),
-          number: savedNumber,
-        }
+        setInvoiceNumber(String(data.invoice.invoice_number))
       }
       if (data?.invoice?.payload?.referenceNumber) {
         const savedReference = String(data.invoice.payload.referenceNumber)
@@ -2663,13 +2648,12 @@ export default function AdminInvoicesPage({
                       {websiteDisplay}
                     </a>
                   ) : (
-                    <SheetField
-                      editable
-                      value={companyWebsite}
-                      onChange={setCompanyWebsite}
-                      placeholder="website"
-                      className="text-right text-[9px] font-semibold text-slate-600 sm:text-[10px]"
-                    />
+                    <>
+                      <span className="hidden print:inline">{websiteDisplay}</span>
+                      <span className="sheet-only-screen">
+                        <InvoiceWebsiteField value={companyWebsite} onChange={setCompanyWebsite} />
+                      </span>
+                    </>
                   )}
                 </div>
                 <div className="h-px w-full" style={{ background: INV.lineGray }} />

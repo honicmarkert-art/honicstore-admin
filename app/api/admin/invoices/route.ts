@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { validateAdminAccess, createAdminSupabaseClient } from "@/lib/admin-auth"
 import { parseProjectYear, projectYearOrFilter, recordInProjectYear } from "@/lib/project-year"
-import { generateNextInvoiceNumber, nextReferences, referenceForCategory, sameClientName } from "@/lib/invoice-sequence"
+import { generateNextInvoiceNumber, nextReferences, referenceForCategory } from "@/lib/invoice-sequence"
 import { clearInvoiceReadCache, invoiceCacheKey, readInvoiceCache, writeInvoiceCache } from "@/lib/invoice-read-cache"
 import { LIST_INVOICE_SELECT, withSlimPayload } from "@/lib/invoice-row"
 import { z } from "zod"
@@ -59,45 +59,35 @@ export async function POST(request: NextRequest) {
     if (invoice.invoiceId) {
       const { data: existing, error: existingError } = await supabase
         .from(INVOICES_TABLE)
-        .select("id, invoice_number, client_name, created_by, document_kind:payload->documentKind")
+        .select("id, invoice_number, created_by")
         .eq("id", invoice.invoiceId)
         .single()
       if (existingError || !existing) {
         return NextResponse.json({ error: "Invoice not found for update", details: existingError?.message }, { status: 404 })
       }
 
-      const documentKind = String(body?.documentKind || existing.document_kind || "invoice")
-      const previousName = String(existing.client_name || "")
-      const nameChanged = documentKind === "invoice" && !sameClientName(previousName, clientName)
+      const now = new Date().toISOString()
+      const fixedInvoiceNumber = String(existing.invoice_number || invoice.invoiceNumber || "").trim()
       const referenceNumber = await referenceForCategory(supabase, String(body?.projectCategory || ""), String(body?.referenceNumber || ""))
-      let updateResult: any = null
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        const now = new Date().toISOString()
-        const invoiceNumberToSave = nameChanged
-          ? await generateNextInvoiceNumber(supabase, "invoice", clientName)
-          : String(existing.invoice_number || invoice.invoiceNumber || "").trim()
-        const updateRecord = {
-          invoice_number: invoiceNumberToSave,
-          client_name: clientName,
-          issue_date: invoice.issueDate || null,
-          due_date: invoice.dueDate || null,
-          currency: invoice.currency || "TZS",
-          subtotal: invoice.totals.subtotal,
-          tax_amount: invoice.totals.taxAmount,
-          grand_total: invoice.totals.grandTotal,
-          created_by: existing.created_by || user?.id || null,
-          payload: { ...body, referenceNumber, dashboardScope: invoice.dashboardScope, documentKind, invoiceNumber: invoiceNumberToSave, clientName },
-          updated_at: now,
-        }
-        updateResult = await supabase
-          .from(INVOICES_TABLE)
-          .update(updateRecord)
-          .eq("id", invoice.invoiceId)
-          .select()
-          .single()
-        if (!updateResult.error) break
-        if (!nameChanged || String(updateResult.error?.code || "") !== "23505") break
+      const updateRecord = {
+        invoice_number: fixedInvoiceNumber,
+        client_name: clientName,
+        issue_date: invoice.issueDate || null,
+        due_date: invoice.dueDate || null,
+        currency: invoice.currency || "TZS",
+        subtotal: invoice.totals.subtotal,
+        tax_amount: invoice.totals.taxAmount,
+        grand_total: invoice.totals.grandTotal,
+        created_by: existing.created_by || user?.id || null,
+        payload: { ...body, referenceNumber, dashboardScope: invoice.dashboardScope, invoiceNumber: fixedInvoiceNumber, clientName },
+        updated_at: now,
       }
+      const updateResult = await supabase
+        .from(INVOICES_TABLE)
+        .update(updateRecord)
+        .eq("id", invoice.invoiceId)
+        .select()
+        .single()
       if (updateResult.error) {
         return NextResponse.json(
           {
@@ -286,8 +276,6 @@ export async function GET(request: NextRequest) {
 
     // Summary for dashboard cards and list header
     let summaryQuery = supabase.from(INVOICES_TABLE).select(LIST_INVOICE_SELECT, { count: "exact" }).limit(1000)
-    summaryQuery = summaryQuery
-      .or("payload->>usageTrackingRecord.is.null,payload->>usageTrackingRecord.eq.false")
       .or("payload->>hiddenFromList.is.null,payload->>hiddenFromList.eq.false")
     if (q) summaryQuery = summaryQuery.ilike("client_name", `%${q}%`)
     if (scope === "project") {
@@ -305,7 +293,7 @@ export async function GET(request: NextRequest) {
     if (year) summaryQuery = summaryQuery.or(projectYearOrFilter(year))
     const summaryResult = await summaryQuery
     const summaryRows = (summaryResult.data || []).map((row: any) => withSlimPayload(row)).filter((row: any) => !year || recordInProjectYear(row, year))
-    const totalAmount = summaryRows.reduce((sum, row) => sum + Number(row.grand_total || 0), 0)
+    const totalAmount = summaryRows.reduce((sum: number, row: any) => sum + Number(row.grand_total || 0), 0)
     const totalCount = year ? summaryRows.length : summaryResult.count || summaryRows.length
     const totalPaid = summaryRows.reduce((sum, row: any) => {
       const records = row?.payload?.payments?.records

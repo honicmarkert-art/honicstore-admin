@@ -45,18 +45,11 @@ export default function ProjectCategoriesPage() {
   useEffect(() => {
     let cancelled = false
     const load = async () => {
-      const cacheKey = `project-categories:${selectedYear || "all"}`
-      const cached = readSessionCache<ProjectRow[]>(cacheKey)
-      if (cached) {
-        setRows(cached)
-        setLoading(false)
-      } else {
-        setLoading(true)
-      }
+      setLoading(true)
       setError(null)
       try {
         const yearQs = selectedYear ? `&year=${selectedYear}` : ""
-        const res = await fetch(`/api/admin/invoices?limit=200&scope=project${yearQs}`, {
+        const res = await fetch(`/api/admin/invoices?limit=200&scope=project${yearQs}&t=${Date.now()}`, {
           cache: "no-store",
           credentials: "include",
         })
@@ -78,7 +71,6 @@ export default function ProjectCategoriesPage() {
             category: asCategory(invoice.payload?.projectCategory),
           }))
         setRows(next)
-        writeSessionCache(cacheKey, next)
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load projects")
       } finally {
