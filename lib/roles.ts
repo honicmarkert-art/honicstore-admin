@@ -1,0 +1,40 @@
+/**
+ * Who may do what. Two roles (table admin_roles; an admin without a row is staff):
+ *   owner: everything
+ *   staff: day-to-day work: orders (not recording refunds), products, categories, reviews, offers,
+ *          customers, viewing sellers, ads, documents and Honic Projects (not voiding)
+ * Owner-only: money going out (payouts, refunds), seller plans and approvals, coupons, campaigns,
+ * seller ID documents, security, system and the admin team.
+ * Checked on the server for every API call (lib/route.ts) and every page (app/(panel)/layout.tsx);
+ * the menu only hides what the server already refuses.
+ */
+export type AdminRole = 'owner' | 'staff'
+
+type Rule = { path: RegExp; methods?: string[] }
+
+const OWNER_API: Rule[] = [
+  { path: /^\/api\/payouts(\/|$)/ },
+  { path: /^\/api\/plans(\/|$)/ },
+  { path: /^\/api\/coupons(\/|$)/ },
+  { path: /^\/api\/marketing(\/|$)/ },
+  { path: /^\/api\/email(\/|$)/ },
+  { path: /^\/api\/whatsapp(\/|$)/ },
+  { path: /^\/api\/security(\/|$)/ },
+  { path: /^\/api\/system(\/|$)/ },
+  { path: /^\/api\/admins(\/|$)/ },
+  { path: /^\/api\/reports(\/|$)/ },
+  { path: /^\/api\/export(\/|$)/ }, // data leaving the admin (customer details, money)
+  { path: /^\/api\/sellers\/[^/]+\/documents$/ },
+  { path: /^\/api\/sellers\/[^/]+$/, methods: ['PATCH', 'POST', 'DELETE'] }, // approve / suspend / change plan
+  { path: /^\/api\/invoices\/[^/]+$/, methods: ['DELETE'] }, // void a document
+]
+
+const OWNER_PAGES = [/^\/payouts(\/|$)/, /^\/plans(\/|$)/, /^\/coupons(\/|$)/, /^\/email(\/|$)/, /^\/whatsapp(\/|$)/, /^\/security(\/|$)/, /^\/system(\/|$)/, /^\/admins(\/|$)/, /^\/reports(\/|$)/]
+
+export function ownerOnlyApi(pathname: string, method: string) {
+  return OWNER_API.some((r) => r.path.test(pathname) && (!r.methods || r.methods.includes(method.toUpperCase())))
+}
+export function ownerOnlyPage(pathname: string) {
+  return OWNER_PAGES.some((r) => r.test(pathname))
+}
+export const roleLabel = (r: AdminRole) => (r === 'owner' ? 'Owner' : 'Staff')

@@ -13,6 +13,7 @@ export const LIST_INVOICE_SELECT = [
   "project_category:payload->projectCategory",
   "dashboard_scope:payload->dashboardScope",
   "hidden_flag:payload->hiddenFromList",
+  "voided_flag:payload->voided",
   "payments:payload->payments",
   "issue_date_text:payload->issueDate",
 ].join(",")

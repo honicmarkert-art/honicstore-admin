@@ -8,22 +8,26 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Toaster } from '@/components/toaster'
+import { RoleProvider } from '@/components/role'
+import { GlobalSearch } from '@/components/global-search'
+import { ownerOnlyPage, roleLabel, type AdminRole } from '@/lib/roles'
 import {
   BarChart3, Boxes, ExternalLink, FileText, FolderKanban, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
-  MessagesSquare, Package, Settings2, ShieldCheck, Store, TicketPercent, Truck, Users, Wallet, Wrench, X, BadgePercent,
+  Package, ShieldCheck, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
 } from 'lucide-react'
 
-const NAV: { group: string; items: { href: string; label: string; icon: React.ElementType }[] }[] = [
+// `also`: other paths that light up the same menu entry (sections with tabs)
+const NAV: { group: string; items: { href: string; label: string; icon: React.ElementType; also?: string[] }[] }[] = [
   { group: '', items: [{ href: '/', label: 'Overview', icon: LayoutDashboard }] },
   { group: 'Sales', items: [
     { href: '/orders', label: 'Orders', icon: Package },
     { href: '/offers', label: 'Price offers', icon: HandCoins },
     { href: '/coupons', label: 'Coupons', icon: TicketPercent },
+    { href: '/reports', label: 'Money reports', icon: BarChart3 },
   ] },
   { group: 'Catalogue', items: [
     { href: '/products', label: 'Products', icon: Boxes },
     { href: '/categories', label: 'Categories', icon: FolderTree },
-    { href: '/reviews', label: 'Reviews', icon: MessagesSquare },
   ] },
   { group: 'People', items: [
     { href: '/customers', label: 'Customers', icon: Users },
@@ -32,9 +36,7 @@ const NAV: { group: string; items: { href: string; label: string; icon: React.El
     { href: '/plans', label: 'Seller plans', icon: BadgePercent },
   ] },
   { group: 'Documents', items: [
-    { href: '/invoices', label: 'Invoices & quotes', icon: FileText },
-    { href: '/delivery-notes', label: 'Delivery notes', icon: Truck },
-    { href: '/technical-reports', label: 'Technical reports', icon: Wrench },
+    { href: '/documents', label: 'Documents', icon: FileText, also: ['/invoices', '/delivery-notes', '/technical-reports'] },
     { href: '/projects', label: 'Honic Projects', icon: FolderKanban },
   ] },
   { group: 'Marketing', items: [
@@ -43,8 +45,8 @@ const NAV: { group: string; items: { href: string; label: string; icon: React.El
     { href: '/email', label: 'Email', icon: Mail },
   ] },
   { group: 'Settings', items: [
-    { href: '/security', label: 'Security', icon: ShieldCheck },
-    { href: '/system', label: 'System status', icon: Settings2 },
+    { href: '/security', label: 'Security & system', icon: ShieldCheck, also: ['/system'] },
+    { href: '/admins', label: 'Admin team', icon: UserCog },
   ] },
 ]
 
@@ -54,7 +56,7 @@ const SHOP_URL = (process.env.NEXT_PUBLIC_SITE_URL || '/').replace(/\/$/, '') ||
 const readShared = () => { try { return Number(localStorage.getItem(ACTIVE_KEY)) || 0 } catch { return 0 } }
 const writeShared = (t: number) => { try { localStorage.setItem(ACTIVE_KEY, String(t)) } catch { /* private mode */ } }
 
-export function AdminShell({ name, email, children }: { name: string; email: string; children: React.ReactNode }) {
+export function AdminShell({ name, email, role, children }: { name: string; email: string; role: AdminRole; children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -89,7 +91,8 @@ export function AdminShell({ name, email, children }: { name: string; email: str
 
   useEffect(() => { setOpen(false) }, [pathname]) // eslint-disable-line react-hooks/set-state-in-effect -- close the phone menu after navigating
 
-  const active = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`))
+  const under = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
+  const active = (href: string) => (href === '/' ? pathname === '/' : under(href) || !!NAV.flatMap((g) => g.items).find((i) => i.href === href)?.also?.some(under))
   const initials = (name || email || 'A').split(/[\s@]+/).filter(Boolean).map((s) => s[0]).join('').slice(0, 2).toUpperCase()
 
   const sidebar = (
@@ -98,8 +101,8 @@ export function AdminShell({ name, email, children }: { name: string; email: str
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-lg font-black text-white shadow-sm">H</span>
         <span className="leading-tight"><span className="block font-black tracking-tight text-white">Honic</span><span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-orange-300">Admin</span></span>
       </div>
-      <div className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
-        {NAV.map((g) => (
+      <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {NAV.map((g) => ({ ...g, items: g.items.filter((i) => role === 'owner' || !ownerOnlyPage(i.href)) })).filter((g) => g.items.length).map((g) => (
           <div key={g.group || 'home'}>
             {g.group && <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">{g.group}</p>}
             <ul className="space-y-0.5">
@@ -117,7 +120,7 @@ export function AdminShell({ name, email, children }: { name: string; email: str
       <div className="border-t border-white/10 p-3">
         <div className="flex items-center gap-3 rounded-xl px-2 py-2">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-700 text-xs font-bold text-white">{initials}</span>
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-white">{name || 'Admin'}</span><span className="block truncate text-xs text-slate-400">{email}</span></span>
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-white">{name || 'Admin'}</span><span className="block truncate text-xs text-slate-400">{roleLabel(role)} · {email}</span></span>
           <button onClick={() => signOut()} aria-label="Sign out" title="Sign out" className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"><LogOut className="h-4 w-4" /></button>
         </div>
       </div>
@@ -125,6 +128,7 @@ export function AdminShell({ name, email, children }: { name: string; email: str
   )
 
   return (
+    <RoleProvider value={role}>
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 bg-slate-900 lg:block">{sidebar}</aside>
       {open && (
@@ -139,7 +143,7 @@ export function AdminShell({ name, email, children }: { name: string; email: str
       <div className="lg:pl-64">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur sm:px-6">
           <button onClick={() => setOpen(true)} aria-label="Open menu" className="grid h-10 w-10 place-items-center rounded-xl hover:bg-slate-100 lg:hidden"><Menu className="h-5 w-5" /></button>
-          <p className="flex items-center gap-2 text-sm text-slate-500"><BarChart3 className="h-4 w-4 text-orange-500" /> Honic store dashboard</p>
+          <GlobalSearch />
           <div className="ml-auto flex items-center gap-2">
             <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" className="hidden items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 sm:inline-flex">View shop <ExternalLink className="h-3.5 w-3.5" /></a>
             <button onClick={() => signOut()} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"><LogOut className="h-4 w-4" /><span className="hidden sm:inline">Sign out</span></button>
@@ -149,5 +153,6 @@ export function AdminShell({ name, email, children }: { name: string; email: str
         <Toaster />
       </div>
     </div>
+    </RoleProvider>
   )
 }

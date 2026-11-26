@@ -46,11 +46,14 @@ export const POST = withAdmin(async ({ request, user, db, audit }) => {
     if (invoice.invoiceId) {
       const { data: existing, error: existingError } = await supabase
         .from(INVOICES_TABLE)
-        .select("id, invoice_number, created_by")
+        .select("id, invoice_number, created_by, voided:payload->voided")
         .eq("id", invoice.invoiceId)
         .single()
       if (existingError || !existing) {
         return NextResponse.json({ error: "Invoice not found for update", details: existingError?.message }, { status: 404 })
+      }
+      if ((existing as any).voided === true) {
+        return NextResponse.json({ error: "This document is void and can no longer be changed. Create a new one instead." }, { status: 409 })
       }
 
       const now = new Date().toISOString()
@@ -252,6 +255,7 @@ export const GET = withAdmin(async ({ request, db }) => {
         return {
           ...row,
           hiddenFromList: Boolean(row?.payload?.hiddenFromList),
+          voided: Boolean(row?.voided_flag),
           total_paid: totalPaid,
           total_due: totalDue,
         }

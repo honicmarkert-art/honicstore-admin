@@ -7,7 +7,7 @@ import { Badge, Card, Empty, PageHeader, Table, Tabs, td, when, ago, useAdmin } 
 type Res = {
   failedLast24h: number
   admins: { id: string; full_name: string | null; email: string | null; is_active: boolean | null; twoFactor: boolean; lastSignIn: string | null }[]
-  events: { event_type: string; resource_type: string | null; resource_id: string | null; ip_address: string | null; success: boolean | null; details: Record<string, unknown> | null; created_at: string; who: string }[]
+  events: { event_type: string; resource_type: string | null; resource_id: string | null; ip_address: string | null; success: boolean | null; details: Record<string, unknown> | null; created_at: string; who: string; role: string | null }[]
 }
 type F = 'all' | 'signin' | 'changes'
 const SIGNIN = /^ADMIN_(LOGIN|MFA|LOGOUT|DENIED|PASSWORD|SESSION)/
@@ -43,7 +43,7 @@ export default function SecurityPage() {
           {events.map((e, i) => (
             <tr key={i}>
               <td className={`${td} whitespace-nowrap text-slate-500`} title={when(e.created_at)}>{ago(e.created_at)}</td>
-              <td className={td}>{e.who}</td>
+              <td className={td}>{e.who}{e.role && <span className="block text-xs capitalize text-slate-500">{e.role}</span>}</td>
               <td className={td}><Badge tone={/FAILED|DENIED/.test(e.event_type) || e.success === false ? 'red' : /DELETED|REMOVED|BLOCK|CANCEL|DISABLED/.test(e.event_type) ? 'orange' : SIGNIN.test(e.event_type) ? 'blue' : 'slate'}>{label(e.event_type)}</Badge></td>
               <td className={`${td} text-xs text-slate-500`}>{[e.resource_type, e.resource_id].filter(Boolean).join(' ') || '—'}</td>
               <td className={`${td} font-mono text-xs text-slate-500`}>{e.ip_address || '—'}</td>

@@ -111,7 +111,7 @@ function PlanEditor({ id, initial, sellers, onClose, onSaved }: { id: string | n
           <Field label="Product limit" hint="Empty = no limit"><input className={input} inputMode="numeric" value={f.max_products ?? ''} onChange={(e) => { const n = num(e.target.value); set('max_products', n ? Math.round(n) : null) }} /></Field>
           <Field label="Order on the page"><input className={input} inputMode="numeric" value={f.display_order} onChange={(e) => set('display_order', Math.round(num(e.target.value) ?? 0))} /></Field>
         </div>
-        {rateChanged && <Notice tone="info">Seller payouts use each seller&apos;s current plan rate for all their completed sales, so this changes what Honic owes the {sellers} seller{sellers === 1 ? '' : 's'} on this plan, including sales not paid out yet.</Notice>}
+        {rateChanged && <Notice tone="info">The new rate applies to orders confirmed from now on for the {sellers} seller{sellers === 1 ? '' : 's'} on this plan. Sales already confirmed keep the rate they were made at.</Notice>}
         <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3">
           <span className="text-sm"><b className="block">Open to new sellers</b><span className="text-slate-500">Turn off to stop new sign-ups. Sellers already on it stay.</span></span>
           <Toggle on={f.is_active} onChange={(v) => set('is_active', v)} label="Open to new sellers" />

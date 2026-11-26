@@ -3,6 +3,7 @@ import { headers } from 'next/headers'
 import { getAdminContext, ipAllowed } from '@/lib/session'
 import { AdminShell } from '@/components/shell'
 import { clientIp } from '@/lib/client-ip'
+import { ownerOnlyPage } from '@/lib/roles'
 
 /**
  * Server-side gate for every admin page: nothing is rendered unless the visitor is a signed-in,
@@ -22,5 +23,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     const back = /^\/[a-z0-9/_-]{1,120}$/i.test(path) && !path.startsWith('/login') ? `?next=${encodeURIComponent(path)}` : ''
     redirect(`/login${back}`)
   }
-  return <AdminShell name={ctx.profile.full_name || ''} email={ctx.profile.email || ''}>{children}</AdminShell>
+  // staff never see owner-only pages (the APIs refuse them too)
+  if (ctx.profile.role !== 'owner' && ownerOnlyPage(h.get('x-admin-path') || '')) redirect('/?denied=owner')
+  return <AdminShell name={ctx.profile.full_name || ''} email={ctx.profile.email || ''} role={ctx.profile.role}>{children}</AdminShell>
 }

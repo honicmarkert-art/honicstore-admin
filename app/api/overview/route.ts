@@ -1,19 +1,37 @@
 import { withAdmin, adminJson } from '@/lib/route'
+import { earnings, ledger } from '@/lib/payouts'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 /** GET /api/overview -> numbers for the dashboard home. */
-export const GET = withAdmin(async ({ db }) => {
+export const GET = withAdmin(async ({ db, profile }) => {
+  const owner = profile.role === 'owner' // money owed out (payouts, refunds) is shown to owners only
   const now = Date.now()
   const since = (days: number) => new Date(now - days * 86400_000).toISOString()
-  const [orders, confirmed, products, profiles, offers] = await Promise.all([
+  const [orders, confirmed, products, profiles, offers, refunds, docs, L, reviews] = await Promise.all([
     db.from('orders').select('id, order_number, created_at, total_amount, payment_status, status, delivery_option, shipping_address').gte('created_at', since(30)).order('created_at', { ascending: false }).limit(2000),
     db.from('confirmed_orders').select('order_id, status'),
     db.from('products').select('id, in_stock, stock_quantity, is_hidden'),
     db.from('profiles').select('id, is_supplier, is_verified, created_at'),
     db.from('price_offers').select('id', { count: 'exact', head: true }).eq('status', 'new'),
+    owner ? db.from('orders').select('refund_amount, total_amount').eq('refund_status', 'due') : Promise.resolve({ data: [] as { refund_amount: number | null; total_amount: number | null }[] }),
+    // invoices still owed money (not quotations, delivery notes, reports, hidden or void documents)
+    db.from('invoices').select('grand_total, payments:payload->payments, scope:payload->>dashboardScope')
+      .or('payload->>usageTrackingRecord.is.null,payload->>usageTrackingRecord.eq.false')
+      .or('payload->>hiddenFromList.is.null,payload->>hiddenFromList.eq.false')
+      .or('payload->>documentKind.is.null,payload->>documentKind.eq.invoice').limit(2000),
+    owner ? ledger(db).catch(() => null) : Promise.resolve(null),
+    db.from('product_reviews').select('id', { count: 'exact', head: true }).gte('created_at', since(7)),
   ])
+  const refundRows = refunds.data || []
+  const owedRows = (docs.data || []).map((d) => {
+    const recs = (d.payments as { records?: { amount?: number }[] } | null)?.records
+    const paidSum = Array.isArray(recs) ? recs.reduce((a, r) => a + Number(r?.amount || 0), 0) : 0
+    return { due: Math.max(0, Number(d.grand_total || 0) - paidSum), project: d.scope === 'project' }
+  }).filter((x) => x.due > 0)
+  const owedSum = (project: boolean) => { const r = owedRows.filter((x) => x.project === project); return { count: r.length, amount: Math.round(r.reduce((a, x) => a + x.due, 0)) } }
+  const payoutRows = L ? L.sellers.map((sl) => earnings(L, sl).due).filter((d) => d > 0) : []
   const list = orders.data || []
   const confirmedIds = new Set((confirmed.data || []).map((c) => c.order_id))
   const paid = list.filter((o) => o.payment_status === 'paid' && o.status !== 'cancelled')
@@ -41,6 +59,11 @@ export const GET = withAdmin(async ({ db }) => {
     products: { total: prods.length, outOfStock: prods.filter((p) => !p.in_stock || (p.stock_quantity ?? 1) <= 0).length, lowStock: prods.filter((p) => p.in_stock && (p.stock_quantity ?? 99) > 0 && (p.stock_quantity ?? 99) <= 3).length, hidden: prods.filter((p) => p.is_hidden).length },
     people: { customers: people.filter((p) => !p.is_supplier).length, newCustomers: people.filter((p) => !p.is_supplier && new Date(p.created_at).getTime() >= now - 30 * 86400_000).length, sellers: people.filter((p) => p.is_supplier).length, sellersToVerify: people.filter((p) => p.is_supplier && !p.is_verified).length },
     offersWaiting: offers.count || 0,
+    newReviews: reviews.count || 0,
+    refundsDue: { count: refundRows.length, amount: refundRows.reduce((a, r) => a + Number(r.refund_amount ?? r.total_amount ?? 0), 0) },
+    payoutsDue: { sellers: payoutRows.length, amount: Math.round(payoutRows.reduce((a, d) => a + d, 0)) },
+    invoicesOwed: owedSum(false),
+    projectInvoicesOwed: owedSum(true),
     days,
     recent: list.slice(0, 8).map((o) => ({ id: o.id, orderNumber: o.order_number, createdAt: o.created_at, total: Number(o.total_amount) || 0, paymentStatus: o.payment_status, status: o.status, confirmed: confirmedIds.has(o.id), customer: (o.shipping_address as { fullName?: string } | null)?.fullName || '' })),
   })

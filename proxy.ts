@@ -38,8 +38,17 @@ const HEADERS: Record<string, string> = {
   ...(isDev ? {} : { 'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload' }),
 }
 
+// the live admin answers only on its own address (ADMIN_HOST); Vercel's extra *.vercel.app names redirect there
+const ADMIN_HOST = (process.env.ADMIN_HOST || '').trim().toLowerCase()
+const LIVE = process.env.VERCEL_ENV === 'production'
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
+  const host = (request.headers.get('host') || '').toLowerCase()
+  if (LIVE && ADMIN_HOST && host !== ADMIN_HOST) {
+    const to = new URL(request.nextUrl.pathname + request.nextUrl.search, `https://${ADMIN_HOST}`)
+    return NextResponse.redirect(to, { status: 308, headers: HEADERS })
+  }
   const isApi = pathname.startsWith('/api/')
   if (isApi) {
     const len = Number(request.headers.get('content-length') || 0)

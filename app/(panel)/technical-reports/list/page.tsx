@@ -1,15 +1,6 @@
-"use client"
+import { redirect } from 'next/navigation'
 
-import InvoicesListPage from "@/app/(panel)/invoices/list/page"
-
-export default function TechnicalReportsListPage() {
-  return (
-    <InvoicesListPage
-      dashboardScope="main"
-      studioBasePath="/technical-reports"
-      listBasePath="/technical-reports/list"
-      documentKind="technical_report"
-      showPaymentsAction={false}
-    />
-  )
+/** Old list address: every document is now on the one Documents page. */
+export default function OldListPage() {
+  redirect('/documents?kind=technical_report')
 }

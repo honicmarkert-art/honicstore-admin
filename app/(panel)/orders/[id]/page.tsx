@@ -4,6 +4,7 @@ import { use, useState } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, Download, MapPin, MessageCircle, Phone, Store, Truck, XCircle } from 'lucide-react'
 import { Badge, Btn, Card, Field, Notice, PageHeader, input, send, tsh, when, useAdmin } from '@/components/kit'
+import { useIsOwner } from '@/components/role'
 import { stageBadge } from '@/components/order-stage'
 
 const SHOP_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://honiccompanystore.com').replace(/\/$/, '')
@@ -31,6 +32,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const [tracking, setTracking] = useState('')
   const [reason, setReason] = useState('')
   const [showCancel, setShowCancel] = useState(false)
+  const isOwner = useIsOwner()
   const [refundRef, setRefundRef] = useState('')
   const [refundAmount, setRefundAmount] = useState('')
 
@@ -86,7 +88,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             </Card>
           )}
           {cancelled && <Notice tone="error">Cancelled{o.failure_reason ? `: ${o.failure_reason}` : ''}.</Notice>}
-          {cancelled && paid && (
+          {cancelled && paid && !isOwner && o.refund_status !== 'paid' && <Notice tone="info">A refund of {tsh(o.refund_amount ?? o.total_amount)} is due. An owner sends it and records it.</Notice>}
+          {cancelled && paid && isOwner && (
             <Card title="Refund">
               {o.refund_status === 'paid' ? (
                 <p className="flex items-start gap-2 text-sm text-emerald-700"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /><span>Refunded <b className="tabular-nums">{tsh(o.refund_amount)}</b> on {when(o.refunded_at)} · transaction <span className="font-mono">{o.refund_reference}</span></span></p>

@@ -1,9 +1,12 @@
 "use client"
 
+import { Suspense } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRight, Boxes, CheckCircle2, Clock, HandCoins, Package, RefreshCw, Store, Truck, Users, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Boxes, CheckCircle2, Clock, FileText, FolderKanban, HandCoins, MessagesSquare, Package, PackageMinus, RefreshCw, RotateCcw, Store, Truck, Users, Wallet } from 'lucide-react'
 import { Btn, Card, PageHeader, Stat, Table, td, tsh, ago, useAdmin } from '@/components/kit'
 import { stageBadge } from '@/components/order-stage'
+import { useSearchParams } from 'next/navigation'
+import { Notice } from '@/components/kit'
 
 type Overview = {
   revenue: { today: number; week: number; month: number }
@@ -11,21 +14,51 @@ type Overview = {
   products: { total: number; outOfStock: number; lowStock: number; hidden: number }
   people: { customers: number; newCustomers: number; sellers: number; sellersToVerify: number }
   offersWaiting: number
+  newReviews: number
+  refundsDue: { count: number; amount: number }
+  payoutsDue: { sellers: number; amount: number }
+  invoicesOwed: { count: number; amount: number }
+  projectInvoicesOwed: { count: number; amount: number }
   days: { date: string; revenue: number; orders: number }[]
   recent: { id: string; orderNumber: string; createdAt: string; total: number; paymentStatus: string; status: string; confirmed: boolean; customer: string }[]
 }
 
 
-export default function OverviewPage() {
+function OverviewInner() {
   const { data, loading, error, reload } = useAdmin<Overview>('/api/overview')
+  const denied = useSearchParams().get('denied') === 'owner'
   const max = Math.max(1, ...(data?.days.map((d) => d.revenue) || [0]))
-  const todo = data ? [
-    { n: data.orders.toConfirm, label: 'paid orders to confirm', href: '/orders?view=to_confirm', icon: CheckCircle2 },
-    { n: data.orders.toShip, label: 'orders to ship / prepare', href: '/orders?view=to_ship', icon: Truck },
+  // most urgent first: money customers paid, then money Honic owes, then stock and follow-ups
+  const todo: { n: number; label: string; extra?: string; href: string; icon: React.ElementType; urgent?: boolean }[] = data ? [
+    { n: data.orders.toConfirm, label: 'paid orders to confirm', href: '/orders?view=to_confirm', icon: CheckCircle2, urgent: true },
+    { n: data.orders.toShip, label: 'orders to ship / prepare', href: '/orders?view=to_ship', icon: Truck, urgent: true },
+    { n: data.refundsDue.count, label: 'refunds to send', extra: tsh(data.refundsDue.amount), href: '/orders?view=refunds', icon: RotateCcw, urgent: true },
+    { n: data.payoutsDue.sellers, label: `seller${data.payoutsDue.sellers === 1 ? '' : 's'} to pay`, extra: tsh(data.payoutsDue.amount), href: '/payouts', icon: Wallet },
     { n: data.offersWaiting, label: 'price offers waiting', href: '/offers', icon: HandCoins },
     { n: data.products.outOfStock, label: 'products out of stock', href: '/products?stock=out', icon: AlertTriangle },
+    { n: data.products.lowStock, label: 'products with 3 or fewer left', href: '/products?stock=low', icon: PackageMinus },
     { n: data.people.sellersToVerify, label: 'sellers to verify', href: '/sellers?filter=to_verify', icon: Store },
+    { n: data.newReviews, label: 'new reviews this week', href: '/reviews', icon: MessagesSquare },
+    { n: data.invoicesOwed.count, label: 'invoices not fully paid', extra: tsh(data.invoicesOwed.amount), href: '/documents?scope=main&kind=invoice&status=owed', icon: FileText },
+    { n: data.projectInvoicesOwed.count, label: 'project invoices not fully paid', extra: tsh(data.projectInvoicesOwed.amount), href: '/documents?scope=project&kind=invoice&status=owed', icon: FolderKanban },
   ].filter((t) => t.n > 0) : []
+  const todoCard = (
+    <Card title="To do today" className="mb-5">
+      {!data ? <div className="h-24 animate-pulse rounded-xl bg-slate-100" /> : todo.length === 0 ? (
+        <p className="flex items-center gap-2 py-3 text-sm text-emerald-700"><CheckCircle2 className="h-5 w-5" /> All caught up.</p>
+      ) : (
+        <ul className="grid gap-1 sm:grid-cols-2 xl:grid-cols-3">
+          {todo.map(({ n, label, extra, href, icon: Icon, urgent }) => (
+            <li key={href}><Link href={href} className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-50">
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${urgent ? 'bg-orange-500 text-white' : 'bg-orange-50 text-orange-600'}`}><Icon className="h-4 w-4" /></span>
+              <span className="min-w-0 flex-1 text-sm"><b className="text-slate-900">{n}</b> {label}{extra && <span className="block text-xs text-slate-500 tabular-nums">{extra}</span>}</span>
+              <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
+            </Link></li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
 
   return (
     <>
@@ -33,6 +66,8 @@ export default function OverviewPage() {
         <Btn onClick={reload} busy={loading}><RefreshCw className="h-4 w-4" /> Refresh</Btn>
       </PageHeader>
       {error && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+      {denied && <div className="mb-4"><Notice tone="info">That page is for owners only. Ask an owner if you need something there.</Notice></div>}
+      {todoCard}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Sales today" value={data ? tsh(data.revenue.today) : '…'} icon={<Wallet className="h-4 w-4" />} tone="emerald" />
@@ -41,7 +76,7 @@ export default function OverviewPage() {
         <Stat label="Awaiting payment" value={data?.orders.awaitingPayment ?? '…'} hint="expire after 15 min" icon={<Clock className="h-4 w-4" />} href="/orders?view=unpaid" />
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="mt-5">
         <Card title="Sales, last 14 days">
           {data ? (
             <div className="flex h-48 items-end gap-1.5" role="img" aria-label="Daily paid sales for the last 14 days">
@@ -54,17 +89,6 @@ export default function OverviewPage() {
               ))}
             </div>
           ) : <div className="h-48 animate-pulse rounded-xl bg-slate-100" />}
-        </Card>
-        <Card title="Needs your attention">
-          {!data ? <div className="h-40 animate-pulse rounded-xl bg-slate-100" /> : todo.length === 0 ? (
-            <p className="flex items-center gap-2 py-6 text-sm text-emerald-700"><CheckCircle2 className="h-5 w-5" /> All caught up.</p>
-          ) : (
-            <ul className="space-y-2">
-              {todo.map(({ n, label, href, icon: Icon }) => (
-                <li key={href}><Link href={href} className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-50"><span className="grid h-9 w-9 place-items-center rounded-lg bg-orange-50 text-orange-600"><Icon className="h-4 w-4" /></span><span className="flex-1 text-sm"><b className="text-slate-900">{n}</b> {label}</span><ArrowRight className="h-4 w-4 text-slate-400" /></Link></li>
-              ))}
-            </ul>
-          )}
         </Card>
       </div>
 
@@ -90,4 +114,8 @@ export default function OverviewPage() {
       </Card>
     </>
   )
+}
+
+export default function OverviewPage() {
+  return <Suspense fallback={null}><OverviewInner /></Suspense>
 }

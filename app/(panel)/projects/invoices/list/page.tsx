@@ -1,13 +1,6 @@
-"use client"
+import { redirect } from 'next/navigation'
 
-import InvoicesListPage from "@/app/(panel)/invoices/list/page"
-
-export default function ProjectDashboardInvoicesListPage() {
-  return (
-    <InvoicesListPage
-      dashboardScope="project"
-      studioBasePath="/projects/invoice"
-      listBasePath="/projects/invoices/list"
-    />
-  )
+/** Old list address: every document is now on the one Documents page. */
+export default function OldListPage() {
+  redirect('/documents?kind=invoice&scope=project')
 }

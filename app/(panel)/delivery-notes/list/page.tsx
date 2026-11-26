@@ -1,16 +1,6 @@
-"use client"
+import { redirect } from 'next/navigation'
 
-import InvoicesListPage from "@/app/(panel)/invoices/list/page"
-
-export default function DashboardDeliveryNotesListPage() {
-  return (
-    <InvoicesListPage
-      dashboardScope="main"
-      studioBasePath="/delivery-notes"
-      listBasePath="/delivery-notes/list"
-      documentKind="delivery_note"
-      showPaymentsAction={false}
-    />
-  )
+/** Old list address: every document is now on the one Documents page. */
+export default function OldListPage() {
+  redirect('/documents?kind=delivery_note&scope=main')
 }
-

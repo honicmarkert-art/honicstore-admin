@@ -11,6 +11,7 @@ import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import type { User } from '@supabase/supabase-js'
 import { getSupabaseClient } from '@/lib/supabase-server'
+import type { AdminRole } from '@/lib/roles'
 
 export const ADMIN_COOKIE = 'honic_admin'
 const MAX_AGE = 8 * 60 * 60
@@ -33,7 +34,7 @@ export async function adminSupabase() {
 
 export const mfaRequired = () => process.env.ADMIN_REQUIRE_MFA !== 'false'
 
-export type AdminProfile = { id: string; full_name: string | null; email: string | null }
+export type AdminProfile = { id: string; full_name: string | null; email: string | null; role: AdminRole }
 export type AdminContext =
   | { status: 'ok'; user: User; profile: AdminProfile }
   | { status: 'signed_out'; reason?: 'idle' | 'expired' }
@@ -91,7 +92,10 @@ export async function getAdminContext(): Promise<AdminContext> {
   const seen = readSeen((await cookies()).get(SEEN_COOKIE)?.value, user.id)
   if (seen == null || now - seen > IDLE_SECONDS) return { status: 'signed_out', reason: 'idle' }
 
-  return { status: 'ok', user, profile: { id: p.id, full_name: p.full_name, email: p.email || user.email || null } }
+  // role: owner or staff; an admin with no role row gets staff (least access)
+  const { data: r } = await getSupabaseClient().from('admin_roles').select('role').eq('user_id', user.id).maybeSingle()
+  const role: AdminRole = r?.role === 'owner' ? 'owner' : 'staff'
+  return { status: 'ok', user, profile: { id: p.id, full_name: p.full_name, email: p.email || user.email || null, role } }
 }
 
 /** Optional IP allowlist: ADMIN_ALLOWED_IPS="1.2.3.4,5.6.7.8" (empty = any IP). */

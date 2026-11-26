@@ -19,12 +19,12 @@ const patchSchema = z.object({
   paymentNote: z.string().optional(),
   paymentEntry: z
     .object({
-      date: z.string().min(1),
-      amount: z.coerce.number().positive(),
-      note: z.string().optional(),
+      date: z.string().regex(/^d{4}-d{2}-d{2}$/, "Use a date like 2026-11-27"),
+      amount: z.coerce.number().positive().max(100_000_000_000),
+      note: z.string().max(300).optional(),
     })
     .optional(),
-  removePaymentRecordId: z.string().optional(),
+  removePaymentRecordId: z.string().max(80).optional(),
   hiddenFromList: z.boolean().optional(),
   projectCategory: z.enum(["fyp", "side", "research", ""]).optional(),
 })
@@ -43,7 +43,7 @@ export const GET = withAdmin<{ id: string }>(async ({ db, params }) => {
   }
 })
 
-export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, audit }) => {
+export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, user, audit }) => {
   try {
     const { id } = params
     if (!UUID.test(id)) return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
@@ -64,6 +64,19 @@ export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, aud
     if (currentError) return NextResponse.json({ error: "Invoice not found", details: currentError.message }, { status: 404 })
 
     const currentPayload = (current?.payload || {}) as Record<string, any>
+    if (currentPayload.voided) return NextResponse.json({ error: "This document is void and can no longer be changed." }, { status: 409 })
+
+    // payments live in document_payments (one row each); the document's list is rebuilt from it by the
+    // database, so two people recording payments at the same time never overwrite each other
+    if (patch.paymentEntry) {
+      const { error: payErr } = await supabase.from("document_payments").insert({ invoice_id: id, amount: patch.paymentEntry.amount, paid_on: patch.paymentEntry.date, note: patch.paymentEntry.note || null, created_by: user.id })
+      if (payErr) return NextResponse.json({ error: "Could not record the payment", details: payErr.message }, { status: 500 })
+    }
+    if (patch.removePaymentRecordId) {
+      const rid = String(patch.removePaymentRecordId)
+      const byLegacy = await supabase.from("document_payments").delete().eq("invoice_id", id).eq("legacy_id", rid).select("id")
+      if (!byLegacy.data?.length && /^[0-9a-f-]{36}$/i.test(rid)) await supabase.from("document_payments").delete().eq("invoice_id", id).eq("id", rid)
+    }
     const payments = currentPayload.payments || { records: [], note: "" }
     const records = Array.isArray(payments.records) ? payments.records : []
     if (patch.paymentEntry) {
@@ -122,17 +135,29 @@ export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, aud
   }
 })
 
-export const DELETE = withAdmin<{ id: string }>(async ({ db, params, audit }) => {
+/**
+ * DELETE /api/invoices/[id] -> VOID the document (never erased). It stays in the records marked void,
+ * keeps its number (no gaps in the sequence), stops counting in totals and can no longer be edited.
+ */
+export const DELETE = withAdmin<{ id: string }>(async ({ db, params, user, audit, request }) => {
   try {
     const { id } = params
     if (!UUID.test(id)) return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
     const supabase = db
+    const reason = String(request.nextUrl.searchParams.get("reason") || "").trim().slice(0, 200)
 
-    const { data: gone } = await supabase.from(INVOICES_TABLE).select("invoice_number, client_name, grand_total").eq("id", id).maybeSingle()
-    const { error } = await supabase.from(INVOICES_TABLE).delete().eq("id", id)
-    if (error) return NextResponse.json({ error: "Failed to delete invoice", details: error.message }, { status: 500 })
+    const { data: doc } = await supabase.from(INVOICES_TABLE).select("invoice_number, client_name, grand_total, payload").eq("id", id).maybeSingle()
+    if (!doc) return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
+    const payload = (doc.payload || {}) as Record<string, any>
+    if (payload.voided) return NextResponse.json({ success: true, alreadyVoid: true })
+    const now = new Date().toISOString()
+    const { error } = await supabase
+      .from(INVOICES_TABLE)
+      .update({ payload: { ...payload, voided: true, voidedAt: now, voidedBy: user.id, voidReason: reason || null, hiddenFromList: true }, updated_at: now })
+      .eq("id", id)
+    if (error) return NextResponse.json({ error: "Failed to void the document", details: error.message }, { status: 500 })
 
-    await audit("DOCUMENT_DELETED", { resourceType: "invoice", resourceId: id, number: gone?.invoice_number, client: gone?.client_name, total: gone?.grand_total })
+    await audit("DOCUMENT_VOIDED", { resourceType: "invoice", resourceId: id, number: doc.invoice_number, client: doc.client_name, total: doc.grand_total, reason: reason || null })
     clearInvoiceReadCache()
     return NextResponse.json({ success: true })
   } catch (error: any) {

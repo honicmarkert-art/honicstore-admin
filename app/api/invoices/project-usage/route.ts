@@ -51,11 +51,11 @@ export const GET = withAdmin(async ({ request, db }) => {
       return NextResponse.json({ error: "Failed to load project usage", details: error.message }, { status: 500 })
     }
 
+    // what each client has used so far (table project_usage)
     const usageRecordsResult = await supabase
-      .from(INVOICES_TABLE)
-      .select("client_name, usage_entry:payload->projectUsageEntry")
-      .eq(`payload->>${USAGE_RECORD_KEY}`, "true")
-      .limit(1000)
+      .from("project_usage")
+      .select("client_name, component_usage, prototype_usage, service_used, component_note, prototype_note, service_note")
+      .limit(5000)
 
     const usageMap = new Map<
       string,
@@ -70,14 +70,14 @@ export const GET = withAdmin(async ({ request, db }) => {
     >()
     for (const row of usageRecordsResult.data || []) {
       const key = String(row?.client_name || "Unknown").trim() || "Unknown"
-      const entry: any = (row as any)?.usage_entry || (row as any)?.payload?.projectUsageEntry || {}
+      const entry: any = row
       usageMap.set(key, {
-        component: Number(entry.componentUsage || 0),
-        prototype: Number(entry.prototypeUsage || 0),
-        service: Number(entry.serviceUsed || 0),
-        componentNote: String(entry.componentNote || ""),
-        prototypeNote: String(entry.prototypeNote || ""),
-        serviceNote: String(entry.serviceNote || ""),
+        component: Number(entry.component_usage || 0),
+        prototype: Number(entry.prototype_usage || 0),
+        service: Number(entry.service_used || 0),
+        componentNote: String(entry.component_note || ""),
+        prototypeNote: String(entry.prototype_note || ""),
+        serviceNote: String(entry.service_note || ""),
       })
     }
 
@@ -185,7 +185,7 @@ export const GET = withAdmin(async ({ request, db }) => {
   }
 })
 
-export const POST = withAdmin(async ({ request, db, audit }) => {
+export const POST = withAdmin(async ({ request, db, user, audit }) => {
   try {
     const supabase = db
 
@@ -202,80 +202,16 @@ export const POST = withAdmin(async ({ request, db, audit }) => {
       return NextResponse.json({ error: "clientName is required" }, { status: 400 })
     }
 
-    const existing = await supabase
-      .from(INVOICES_TABLE)
-      .select("id, payload")
-      .eq("client_name", clientName)
-      .eq(`payload->>${USAGE_RECORD_KEY}`, "true")
-      .limit(1)
-      .maybeSingle()
-
-    const projectUsageEntry = {
-      componentUsage,
-      prototypeUsage,
-      serviceUsed,
-      componentNote,
-      prototypeNote,
-      serviceNote,
-      updatedAt: new Date().toISOString(),
-    }
-
-    if (existing.data?.id) {
-      const payload = {
-        ...(existing.data.payload || {}),
-        [USAGE_RECORD_KEY]: true,
-        hiddenFromList: true,
-        dashboardScope: "project",
-        projectUsageEntry,
-      }
-      const updated = await supabase
-        .from(INVOICES_TABLE)
-        .update({
-          payload,
-          grand_total: componentUsage + prototypeUsage + serviceUsed,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", existing.data.id)
-        .select("id")
-        .single()
-      if (updated.error) {
-        return NextResponse.json({ error: "Failed to update usage entry", details: updated.error.message }, { status: 500 })
-      }
-      await audit("PROJECT_USAGE_SAVED", { resourceType: "invoice", resourceId: updated.data.id, client: clientName })
-      clearInvoiceReadCache()
-      return NextResponse.json({ success: true, id: updated.data.id })
-    }
-
-    const now = new Date().toISOString()
-    const inserted = await supabase
-      .from(INVOICES_TABLE)
-      .insert({
-        invoice_number: `USAGE-${Date.now()}`,
-        client_name: clientName,
-        issue_date: null,
-        due_date: null,
-        currency: "TZS",
-        subtotal: componentUsage + prototypeUsage + serviceUsed,
-        tax_amount: 0,
-        grand_total: componentUsage + prototypeUsage + serviceUsed,
-        payload: {
-          [USAGE_RECORD_KEY]: true,
-          hiddenFromList: true,
-          dashboardScope: "project",
-          projectUsageEntry,
-        },
-        created_at: now,
-        updated_at: now,
-      })
-      .select("id")
-      .single()
-
-    if (inserted.error) {
-      return NextResponse.json({ error: "Failed to create usage entry", details: inserted.error.message }, { status: 500 })
-    }
-    await audit("PROJECT_USAGE_SAVED", { resourceType: "invoice", resourceId: inserted.data.id, client: clientName })
+    const note = (v: string) => v.slice(0, 1000)
+    const { error: upErr } = await supabase.from("project_usage").upsert({
+      client_name: clientName, component_usage: componentUsage, prototype_usage: prototypeUsage, service_used: serviceUsed,
+      component_note: note(componentNote), prototype_note: note(prototypeNote), service_note: note(serviceNote),
+      updated_by: user.id, updated_at: new Date().toISOString(),
+    })
+    if (upErr) return NextResponse.json({ error: "Failed to save usage", details: upErr.message }, { status: 500 })
+    await audit("PROJECT_USAGE_SAVED", { resourceType: "project_usage", resourceId: clientName, component: componentUsage, prototype: prototypeUsage, service: serviceUsed })
     clearInvoiceReadCache()
-    return NextResponse.json({ success: true, id: inserted.data.id })
+    return NextResponse.json({ success: true, id: clientName })
   } catch (error: any) {
     return NextResponse.json({ error: "Internal server error", details: error?.message || "Unknown error" }, { status: 500 })
   }

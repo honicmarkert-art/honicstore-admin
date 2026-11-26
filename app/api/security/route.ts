@@ -20,10 +20,13 @@ export const GET = withAdmin(async ({ db }) => {
     return { ...a, twoFactor, lastSignIn }
   }))
   const names = new Map(list.map((a) => [a.id, a.full_name || a.email || 'Admin']))
+  // people no longer on the team still show by name in the log
+  const missing = [...new Set((events || []).map((e) => e.user_id).filter((id): id is string => !!id && !names.has(id)))]
+  if (missing.length) for (const p of (await db.from('profiles').select('id, full_name, email').in('id', missing)).data || []) names.set(p.id, p.full_name || p.email || 'Former admin')
   const dayAgo = Date.now() - 864e5
   return adminJson({
     admins: list,
     failedLast24h: (events || []).filter((e) => /FAILED|DENIED/.test(e.event_type) && new Date(e.created_at).getTime() > dayAgo).length,
-    events: (events || []).map((e) => ({ ...e, who: e.user_id ? names.get(e.user_id) || 'Someone' : '-', ip_address: e.ip_address ? String(e.ip_address).replace(/\.\d+$/, '.x') : null })),
+    events: (events || []).map((e) => ({ ...e, who: e.user_id ? names.get(e.user_id) || 'Someone' : '-', role: typeof e.details?.role === 'string' ? e.details.role : null, ip_address: e.ip_address ? String(e.ip_address).replace(/\.\d+$/, '.x') : null })),
   })
 })

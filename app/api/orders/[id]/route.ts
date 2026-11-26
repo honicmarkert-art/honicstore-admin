@@ -41,7 +41,7 @@ const RANK: Record<string, number> = { confirmed: 0, shipped: 1, ready_for_picku
 const DONE = new Set(['delivered', 'picked_up'])
 
 /** POST /api/orders/[id] { action: confirm | status | cancel } */
-export const POST = withAdmin<P>(async ({ db, params, request, user, audit }) => {
+export const POST = withAdmin<P>(async ({ db, params, request, user, profile, audit }) => {
   if (!uuid.test(params.id)) return adminError('Order not found', 404)
   const [body, err] = await readBody(request, Action)
   if (err) return err
@@ -111,6 +111,7 @@ export const POST = withAdmin<P>(async ({ db, params, request, user, audit }) =>
   }
 
   if (body!.action === 'refund') {
+    if (profile.role !== 'owner') return adminError('Only an owner can record refunds.', 403)
     if (o.status !== 'cancelled' || o.payment_status !== 'paid') return adminError('Only cancelled paid orders are refunded.')
     if (o.refund_status === 'paid') return adminError('The refund was already recorded.', 409)
     const amount = Math.round(body!.amount ?? Number(o.refund_amount ?? o.total_amount))

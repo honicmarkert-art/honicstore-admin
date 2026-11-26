@@ -14,9 +14,9 @@ const TABS = [
   { name: 'Categories', href: '/projects/categories' },
   { name: 'Usage', href: '/projects/usage' },
   { name: 'New invoice', href: '/projects/invoice' },
-  { name: 'Invoices', href: '/projects/invoices/list' },
+  { name: 'Invoices', href: '/documents?kind=invoice&scope=project' },
   { name: 'New delivery note', href: '/projects/delivery-note' },
-  { name: 'Delivery notes', href: '/projects/delivery-notes/list' },
+  { name: 'Delivery notes', href: '/documents?kind=delivery_note&scope=project' },
 ]
 
 function YearSelect() {

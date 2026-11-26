@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { BadgeCheck, ExternalLink, FileText, Search } from 'lucide-react'
 import { Badge, Btn, Card, Drawer, Empty, Notice, PageHeader, Table, Tabs, Toggle, input, send, td, ago, useAdmin } from '@/components/kit'
+import { useIsOwner } from '@/components/role'
 
 type Doc = { key: string; label: string; url: string | null; missing: boolean; error?: string; type?: 'pdf' | 'image' }
 
@@ -38,10 +39,11 @@ type S = { id: string; full_name: string | null; email: string | null; phone: st
 type F = 'all' | 'to_verify' | 'active' | 'inactive'
 
 function SellersInner() {
+  const isOwner = useIsOwner()
   const sp = useSearchParams()
   const [filter, setFilter] = useState<F>((sp.get('filter') as F) || 'all')
-  const [q, setQ] = useState('')
-  const [term, setTerm] = useState('')
+  const [q, setQ] = useState(sp.get('q') || '')
+  const [term, setTerm] = useState(sp.get('q') || '')
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [docsFor, setDocsFor] = useState<{ id: string; name: string } | null>(null)
@@ -67,13 +69,13 @@ function SellersInner() {
         <Table head={['Seller', 'Contact', 'Plan', 'Products', 'Joined', 'Verified', 'Active']} loading={loading && !data} empty={data && data.sellers.length === 0 ? <Empty>No sellers here.</Empty> : null}>
           {data?.sellers.map((s) => (
             <tr key={s.id} className="hover:bg-slate-50">
-              <td className={td}><b>{s.company_name || s.full_name || '—'}</b>{s.is_verified && <BadgeCheck className="ml-1 inline h-4 w-4 text-sky-500" />}<span className="block text-xs text-slate-500">{[s.location, s.region].filter(Boolean).join(', ') || '—'}{s.tin_or_nida ? ' · TIN/NIDA given' : ''}</span>{s.documents ? <button type="button" onClick={() => setDocsFor({ id: s.id, name: s.company_name || s.full_name || 'Seller' })} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-orange-600 hover:underline"><FileText className="h-3.5 w-3.5" /> {s.documents} document{s.documents === 1 ? '' : 's'}</button> : <span className="mt-1 block text-xs text-slate-400">No documents</span>}</td>
+              <td className={td}><b>{s.company_name || s.full_name || '—'}</b>{s.is_verified && <BadgeCheck className="ml-1 inline h-4 w-4 text-sky-500" />}<span className="block text-xs text-slate-500">{[s.location, s.region].filter(Boolean).join(', ') || '—'}{s.tin_or_nida ? ' · TIN/NIDA given' : ''}</span>{s.documents && isOwner ? <button type="button" onClick={() => setDocsFor({ id: s.id, name: s.company_name || s.full_name || 'Seller' })} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-orange-600 hover:underline"><FileText className="h-3.5 w-3.5" /> {s.documents} document{s.documents === 1 ? '' : 's'}</button> : <span className="mt-1 block text-xs text-slate-400">No documents</span>}</td>
               <td className={`${td} text-slate-600`}><span className="block">{s.email}</span><span className="block text-xs">{s.phone}</span></td>
               <td className={td}>{s.plan ? <Badge tone="violet">{s.plan}</Badge> : <span className="text-slate-400">—</span>}</td>
               <td className={`${td} tabular-nums`}>{s.products}</td>
               <td className={`${td} whitespace-nowrap text-slate-500`}>{ago(s.created_at)}</td>
-              <td className={td}>{s.is_verified ? <Btn small variant="ghost" busy={busy === s.id} onClick={() => update(s, { is_verified: false }, 'Verification removed.')}>Verified ✓</Btn> : <Btn small variant="primary" busy={busy === s.id} onClick={() => update(s, { is_verified: true }, 'Seller verified.')}>Verify</Btn>}</td>
-              <td className={td}><Toggle label="Active" on={s.is_active !== false} disabled={busy === s.id} onChange={(v) => update(s, { is_active: v }, v ? 'Seller switched on.' : 'Seller switched off; their products are hidden.')} /></td>
+              <td className={td}>{!isOwner ? (s.is_verified ? <Badge tone="blue">Verified</Badge> : <Badge>Not verified</Badge>) : s.is_verified ? <Btn small variant="ghost" busy={busy === s.id} onClick={() => update(s, { is_verified: false }, 'Verification removed.')}>Verified ✓</Btn> : <Btn small variant="primary" busy={busy === s.id} onClick={() => update(s, { is_verified: true }, 'Seller verified.')}>Verify</Btn>}</td>
+              <td className={td}><Toggle label="Active" on={s.is_active !== false} disabled={busy === s.id || !isOwner} onChange={(v) => update(s, { is_active: v }, v ? 'Seller switched on.' : 'Seller switched off; their products are hidden.')} /></td>
             </tr>
           ))}
         </Table>
