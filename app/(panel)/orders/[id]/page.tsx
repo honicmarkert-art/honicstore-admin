@@ -1,0 +1,174 @@
+"use client"
+
+import { use, useState } from 'react'
+import Link from 'next/link'
+import { CheckCircle2, Download, MapPin, MessageCircle, Phone, Store, Truck, XCircle } from 'lucide-react'
+import { Badge, Btn, Card, Field, Notice, PageHeader, input, send, tsh, when, useAdmin } from '@/components/kit'
+import { stageBadge } from '@/components/order-stage'
+
+const SHOP_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://honiccompanystore.com').replace(/\/$/, '')
+
+type Addr = Record<string, string | undefined>
+type Detail = {
+  order: {
+    id: string; order_number: string; reference_id: string; created_at: string; total_amount: number; payment_status: string; payment_timestamp: string | null; status: string; delivery_option: string; pickup_id: string | null; tracking_number: string | null; failure_reason: string | null; notes: string | null; promotion_code: string | null; shipping_address: Addr; billing_address: Addr; user_id: string | null
+    refund_status: 'due' | 'paid' | null; refund_amount: number | null; refund_reference: string | null; refunded_at: string | null
+  }
+  items: { id: string; product_id: number; product_name: string; variant_name: string | null; quantity: number; price: number; total_price: number }[]
+  confirmed: { id: string; status: string; confirmed_at: string } | null
+  confirmedItems: { id: string; product_name: string; quantity: number; status: string; tracking_number: string | null }[]
+  history: { status: string; description: string | null; created_at: string }[]
+  messages: { kind: string; channel: string; sent_at: string }[]
+  accountEmail: string | null
+  whatsapp: { updates_opt_in: boolean; marketing_opt_in: boolean } | null
+}
+
+export default function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params)
+  const { data, error, reload } = useAdmin<Detail>(`/api/orders/${id}`)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
+  const [tracking, setTracking] = useState('')
+  const [reason, setReason] = useState('')
+  const [showCancel, setShowCancel] = useState(false)
+  const [refundRef, setRefundRef] = useState('')
+  const [refundAmount, setRefundAmount] = useState('')
+
+  const act = async (key: string, body: Record<string, unknown>, ok: string) => {
+    setBusy(key); setMsg(null)
+    try { const r = await send<{ refundNeeded?: boolean }>(`/api/orders/${id}`, 'POST', body); setMsg({ tone: 'ok', text: ok + (r.refundNeeded ? ' A refund is now due: send it, then record it in the Refund box.' : '') }); setShowCancel(false); await reload() }
+    catch (e) { setMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Failed' }) } finally { setBusy(null) }
+  }
+
+  if (error) return <Notice tone="error">{error}</Notice>
+  if (!data) return <div className="h-96 animate-pulse rounded-2xl bg-white" />
+  const o = data.order
+  const a = o.shipping_address || {}
+  const pickup = o.delivery_option === 'pickup'
+  const paid = o.payment_status === 'paid'
+  const cancelled = o.status === 'cancelled'
+  const subtotal = data.items.reduce((s, i) => s + Number(i.total_price || 0), 0)
+  const st = data.confirmed?.status || o.status
+  const phone = String(a.phone || '').replace(/\D/g, '')
+  const waPhone = phone.startsWith('255') ? phone : phone ? `255${phone.replace(/^0/, '')}` : ''
+  const ref = String(o.reference_id || '').replace(/[^A-Za-z0-9]/g, '').toLowerCase()
+
+  return (
+    <>
+      <PageHeader back={{ href: '/orders', label: 'Orders' }} title={o.order_number} text={<>Placed {when(o.created_at)} · {stageBadge({ paymentStatus: o.payment_status, status: st, confirmed: !!data.confirmed })}</>}>
+        {paid && ref && <a href={`${SHOP_URL}/api/orders/invoice/${ref}`} target="_blank" rel="noopener noreferrer"><Btn><Download className="h-4 w-4" /> Invoice PDF</Btn></a>}
+        {waPhone && <a href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Habari ${String(a.fullName || '').split(' ')[0]}, kuhusu oda yako ${o.order_number}: `)}`} target="_blank" rel="noopener noreferrer"><Btn><MessageCircle className="h-4 w-4" /> WhatsApp</Btn></a>}
+      </PageHeader>
+      {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-5">
+          {/* next step */}
+          {!cancelled && (
+            <Card title="Next step">
+              {!paid ? <p className="text-sm text-slate-600">Waiting for payment. Unpaid orders are cancelled automatically after 15 minutes.</p>
+                : !data.confirmed ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Paid. Check stock, then confirm so the seller can prepare it.</p><Btn variant="primary" busy={busy === 'confirm'} onClick={() => act('confirm', { action: 'confirm' }, 'Order confirmed.')}><CheckCircle2 className="h-4 w-4" /> Confirm order</Btn></div>
+                ) : st === 'confirmed' ? (
+                  pickup ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">When it is at the store, mark it ready. The customer gets the pickup message.</p><Btn variant="primary" busy={busy === 'ready'} onClick={() => act('ready', { action: 'status', status: 'ready_for_pickup' }, 'Marked ready for pickup. The customer is notified.')}><Store className="h-4 w-4" /> Ready for pickup</Btn></div>
+                  ) : (
+                    <div className="flex flex-wrap items-end gap-3">
+                      <Field label="Tracking / parcel number (optional)" className="min-w-[200px] flex-1"><input value={tracking} onChange={(e) => setTracking(e.target.value)} maxLength={80} className={input} /></Field>
+                      <Btn variant="primary" busy={busy === 'ship'} onClick={() => act('ship', { action: 'status', status: 'shipped', tracking: tracking || undefined }, 'Marked shipped. The customer is notified.')}><Truck className="h-4 w-4" /> Mark shipped</Btn>
+                    </div>
+                  )
+                ) : st === 'shipped' ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">On the way. Mark delivered when the customer has it.</p><Btn variant="primary" busy={busy === 'delivered'} onClick={() => act('delivered', { action: 'status', status: 'delivered' }, 'Marked delivered. The customer is asked to confirm.')}><CheckCircle2 className="h-4 w-4" /> Delivered</Btn></div>
+                ) : st === 'ready_for_pickup' ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Waiting at the store (pickup ID <b className="font-mono">{o.pickup_id}</b>). Check their ID and pickup ID.</p><Btn variant="primary" busy={busy === 'picked'} onClick={() => act('picked', { action: 'status', status: 'picked_up' }, 'Marked picked up.')}><CheckCircle2 className="h-4 w-4" /> Picked up</Btn></div>
+                ) : <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Completed.</p>}
+            </Card>
+          )}
+          {cancelled && <Notice tone="error">Cancelled{o.failure_reason ? `: ${o.failure_reason}` : ''}.</Notice>}
+          {cancelled && paid && (
+            <Card title="Refund">
+              {o.refund_status === 'paid' ? (
+                <p className="flex items-start gap-2 text-sm text-emerald-700"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /><span>Refunded <b className="tabular-nums">{tsh(o.refund_amount)}</b> on {when(o.refunded_at)} · transaction <span className="font-mono">{o.refund_reference}</span></span></p>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-sm text-slate-600">Send <b className="tabular-nums">{tsh(o.refund_amount ?? o.total_amount)}</b> to the customer&apos;s mobile money number{a.phone ? <> (<span className="font-mono">{a.phone}</span>)</> : null}, then record it here.</p>
+                  <div className="grid gap-3 sm:grid-cols-[1fr_160px_auto] sm:items-end">
+                    <Field label="Transaction ID of the refund"><input value={refundRef} onChange={(e) => setRefundRef(e.target.value)} maxLength={80} placeholder="e.g. QK12ABC345" className={`${input} font-mono`} /></Field>
+                    <Field label="Amount (TSh)"><input inputMode="numeric" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value.replace(/\D/g, ''))} placeholder={String(Math.round(Number(o.refund_amount ?? o.total_amount)))} className={`${input} tabular-nums`} /></Field>
+                    <Btn variant="primary" busy={busy === 'refund'} disabled={refundRef.trim().length < 4} onClick={() => act('refund', { action: 'refund', reference: refundRef.trim(), amount: refundAmount ? Number(refundAmount) : undefined }, 'Refund recorded.')}><CheckCircle2 className="h-4 w-4" /> Record refund</Btn>
+                  </div>
+                </div>
+              )}
+            </Card>
+          )}
+
+          <Card title={`Items (${data.items.length})`} pad={false}>
+            <ul className="divide-y divide-slate-100">
+              {data.items.map((i) => {
+                const ci = data.confirmedItems.find((c) => c.product_name === i.product_name)
+                return (
+                  <li key={i.id} className="flex items-start gap-3 px-5 py-3">
+                    <div className="min-w-0 flex-1"><Link href={`/products/${i.product_id}`} className="font-semibold hover:text-orange-600">{i.product_name}</Link>{i.variant_name && i.variant_name !== 'Default' && <span className="block text-xs text-slate-500">{i.variant_name}</span>}<span className="block text-xs text-slate-500">{i.quantity} × {tsh(i.price)}{ci?.tracking_number ? ` · tracking ${ci.tracking_number}` : ''}</span></div>
+                    {ci && <Badge tone={ci.status === 'confirmed' ? 'violet' : ci.status === 'cancelled' ? 'red' : 'green'}>{ci.status.replace('_', ' ')}</Badge>}
+                    <span className="whitespace-nowrap font-semibold tabular-nums">{tsh(i.total_price)}</span>
+                  </li>
+                )
+              })}
+            </ul>
+            <dl className="space-y-1.5 border-t border-slate-100 px-5 py-4 text-sm">
+              <div className="flex justify-between"><dt className="text-slate-500">Items</dt><dd className="tabular-nums">{tsh(subtotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-slate-500">{pickup ? 'Pickup / mobile money minimum' : 'Delivery'}</dt><dd className="tabular-nums">{tsh(Math.max(0, Number(o.total_amount) - subtotal))}</dd></div>
+              {o.promotion_code && <div className="flex justify-between"><dt className="text-slate-500">Coupon</dt><dd className="font-mono">{o.promotion_code}</dd></div>}
+              <div className="flex justify-between border-t border-slate-100 pt-2 text-base font-black"><dt>Total</dt><dd className="tabular-nums">{tsh(o.total_amount)}</dd></div>
+            </dl>
+          </Card>
+
+          <Card title="Timeline">
+            <ol className="space-y-3 text-sm">
+              <li className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-slate-300" /><span><b>Placed</b> <span className="text-slate-500">{when(o.created_at)}</span></span></li>
+              {o.payment_timestamp && <li className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-500" /><span><b>Paid</b> <span className="text-slate-500">{when(o.payment_timestamp)}</span></span></li>}
+              {data.history.map((h, i) => <li key={i} className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-orange-400" /><span><b className="capitalize">{h.status.replace(/_/g, ' ')}</b> <span className="text-slate-500">{when(h.created_at)}</span>{h.description && <span className="block text-xs text-slate-500">{h.description}</span>}</span></li>)}
+            </ol>
+            {data.messages.length > 0 && <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">Messages sent: {data.messages.map((m) => `${m.kind.replace(/_/g, ' ')} (${m.channel})`).join(', ')}</p>}
+          </Card>
+        </div>
+
+        <aside className="space-y-5">
+          <Card title="Customer">
+            <p className="font-semibold">{a.fullName || '—'}</p>
+            {a.phone && <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600"><Phone className="h-3.5 w-3.5" /> {a.phone}</p>}
+            {(data.accountEmail || a.email) && <p className="mt-1 break-all text-sm text-slate-600">{data.accountEmail || a.email}</p>}
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {o.user_id ? <Link href={`/customers/${o.user_id}`}><Badge tone="blue">Account</Badge></Link> : <Badge>Guest</Badge>}
+              {data.whatsapp?.updates_opt_in && <Badge tone="green">WhatsApp updates</Badge>}
+            </div>
+          </Card>
+          <Card title={pickup ? 'Store pickup' : 'Delivery address'}>
+            {pickup ? <p className="text-sm">Pickup ID <b className="font-mono">{o.pickup_id}</b></p> : (
+              <p className="flex gap-2 text-sm text-slate-700"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><span>{[a.address1 || a.address, a.streetName, a.ward, a.district, a.city, a.region].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(', ') || '—'}</span></p>
+            )}
+            {o.tracking_number && <p className="mt-2 text-sm">Tracking <b className="font-mono">{o.tracking_number}</b></p>}
+            {o.notes && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">“{o.notes}”</p>}
+          </Card>
+          <Card title="Payment">
+            <p className="text-sm"><Badge tone={paid ? 'green' : 'slate'}>{paid ? 'Paid' : o.payment_status}</Badge></p>
+            {o.payment_timestamp && <p className="mt-2 text-xs text-slate-500">{when(o.payment_timestamp)} · mobile money</p>}
+            <p className="mt-1 break-all font-mono text-[11px] text-slate-400">{o.reference_id}</p>
+          </Card>
+          {!cancelled && (
+            <Card title="Cancel order">
+              {!showCancel ? <Btn variant="danger" onClick={() => setShowCancel(true)}><XCircle className="h-4 w-4" /> Cancel this order…</Btn> : (
+                <div className="space-y-3">
+                  <Field label="Reason (the customer sees it)"><textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} className={input} /></Field>
+                  {paid && <p className="text-xs text-amber-700">This order is paid. Cancelling tells the customer a refund is coming; send it to their mobile money number.</p>}
+                  <div className="flex gap-2"><Btn variant="danger" busy={busy === 'cancel'} disabled={reason.trim().length < 3} onClick={() => act('cancel', { action: 'cancel', reason }, 'Order cancelled. The customer was emailed.')}>Cancel order</Btn><Btn variant="ghost" onClick={() => setShowCancel(false)}>Keep it</Btn></div>
+                </div>
+              )}
+            </Card>
+          )}
+        </aside>
+      </div>
+    </>
+  )
+}

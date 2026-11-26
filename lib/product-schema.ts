@@ -1,0 +1,38 @@
+/** Product fields the admin can set (validated on the server). */
+import { z } from '@/lib/zod'
+
+const url = z.string().trim().url().refine((u) => u.startsWith('https://'), 'Images must use https')
+
+export const ProductInput = z.object({
+  name: z.string().trim().min(3, 'Name is too short').max(200),
+  brand: z.string().trim().max(80).optional().nullable(),
+  model: z.string().trim().max(80).optional().nullable(),
+  sku: z.string().trim().max(60).optional().nullable(),
+  category_id: z.string().uuid().optional().nullable(),
+  price: z.number().int().positive('Price must be more than 0').max(1_000_000_000),
+  original_price: z.number().int().nonnegative().max(1_000_000_000).optional().nullable(),
+  stock_quantity: z.number().int().min(0).max(1_000_000),
+  description: z.string().trim().max(20000).optional().nullable(),
+  specifications: z.record(z.string().max(120), z.string().max(500)).optional().nullable(),
+  image: url.optional().nullable(),
+  gallery: z.array(url).max(20).optional().nullable(),
+  shipping_size: z.enum(['small', 'medium', 'large']).optional().nullable(),
+  free_delivery: z.boolean().optional(),
+  is_hidden: z.boolean().optional(),
+  is_featured: z.boolean().optional(),
+  is_new: z.boolean().optional(),
+  return_time_value: z.number().int().positive().max(365).optional().nullable(),
+})
+export type ProductInputT = z.infer<typeof ProductInput>
+
+export const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80)
+
+/** Category fields the admin can set. */
+export const CategoryInput = z.object({
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(500).optional().nullable(),
+  parent_id: z.string().uuid().optional().nullable(),
+  image_url: z.string().trim().url().refine((u) => u.startsWith('https://')).optional().nullable(),
+  is_active: z.boolean().optional(),
+  display_order: z.number().int().min(0).max(10000).optional(),
+})

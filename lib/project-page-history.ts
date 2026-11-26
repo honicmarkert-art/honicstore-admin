@@ -15,7 +15,7 @@ function writeStack(stack: string[]) {
 }
 
 export function rememberProjectPage(path: string) {
-  if (typeof window === "undefined" || !path.startsWith("/projectdashboard")) return
+  if (typeof window === "undefined" || !path.startsWith("/projects")) return
   if (sessionStorage.getItem(BACK_KEY) === "1") {
     sessionStorage.removeItem(BACK_KEY)
     return
@@ -34,6 +34,6 @@ export function previousProjectPage(current: string): string {
   sessionStorage.setItem(BACK_KEY, "1")
   if (previous && previous !== current) return previous
   const pathOnly = current.split("?")[0]
-  const parent = pathOnly.split("/").slice(0, -1).join("/") || "/projectdashboard"
-  return parent.startsWith("/projectdashboard") ? parent : "/projectdashboard"
+  const parent = pathOnly.split("/").slice(0, -1).join("/") || "/projects"
+  return parent.startsWith("/projects") ? parent : "/projects"
 }

@@ -1,0 +1,47 @@
+import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
+import { VariantInput, refreshProductPages, syncProductStock } from '@/lib/variants'
+
+export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
+
+type P = { id: string; vid: string }
+const num = (s: string) => (/^\d+$/.test(s) ? Number(s) : null)
+
+/** PATCH /api/products/[id]/variants/[vid] -> change an option (partial). */
+export const PATCH = withAdmin<P>(async ({ db, params, request, audit }) => {
+  const id = num(params.id), vid = num(params.vid)
+  if (!id || !vid) return adminError('Option not found', 404)
+  const [b, err] = await readBody(request, VariantInput.partial())
+  if (err) return err
+  const patch: Record<string, unknown> = { ...b!, updated_at: new Date().toISOString() }
+  if (typeof b!.stock_quantity === 'number') patch.in_stock = b!.stock_quantity > 0
+  if (b!.image === '') patch.image = null
+  if (b!.sku === '') patch.sku = null
+  if (b!.variant_name) {
+    const { data: same } = await db.from('product_variants').select('id').eq('product_id', id).ilike('variant_name', b!.variant_name).neq('id', vid).maybeSingle()
+    if (same) return adminError('This product already has an option with that name.', 409)
+  }
+  const { data, error } = await db.from('product_variants').update(patch).eq('id', vid).eq('product_id', id).select('id').maybeSingle()
+  if (error) return adminError('Could not save the option', 500)
+  if (!data) return adminError('Option not found', 404)
+  await syncProductStock(db, id)
+  await audit('VARIANT_UPDATED', { resourceType: 'product', resourceId: id, variant: vid, fields: Object.keys(b!) })
+  await refreshProductPages(db, id)
+  return adminJson({ ok: true })
+})
+
+/**
+ * DELETE /api/products/[id]/variants/[vid] -> remove an option. Past orders keep the option's name,
+ * so order history is not affected.
+ */
+export const DELETE = withAdmin<P>(async ({ db, params, audit }) => {
+  const id = num(params.id), vid = num(params.vid)
+  if (!id || !vid) return adminError('Option not found', 404)
+  const { data, error } = await db.from('product_variants').delete().eq('id', vid).eq('product_id', id).select('variant_name').maybeSingle()
+  if (error) return adminError('Could not remove the option', 500)
+  if (!data) return adminError('Option not found', 404)
+  await syncProductStock(db, id)
+  await audit('VARIANT_DELETED', { resourceType: 'product', resourceId: id, variant: vid, name: data.variant_name })
+  await refreshProductPages(db, id)
+  return adminJson({ ok: true })
+})

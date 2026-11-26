@@ -1,158 +1,77 @@
+/**
+ * Rate limits for the admin app. Shared across server instances through Upstash Redis (same Redis as
+ * the shop, but every key starts with "ratelimit:admin:" so the two apps never share a counter);
+ * falls back to memory when Upstash is not set.
+ */
 import { NextRequest } from 'next/server'
 import { logger } from '@/lib/logger'
+import { clientIp } from '@/lib/client-ip'
 
-interface RateLimitConfig {
-  windowMs: number
-  maxRequests: number
-  blockDurationMs: number
+type Rule = { windowMs: number; max: number; blockMs: number }
+const RULES: [string, Rule][] = [
+  // sign-in and two-step codes are tight (guessing); normal dashboard work is generous
+  ['/api/auth/login', { windowMs: 15 * 60_000, max: 5, blockMs: 60 * 60_000 }],
+  ['/api/auth/mfa', { windowMs: 15 * 60_000, max: 10, blockMs: 60 * 60_000 }],
+  ['/api/upload', { windowMs: 60_000, max: 40, blockMs: 5 * 60_000 }],
+  ['/api/invoices/assist', { windowMs: 60_000, max: 15, blockMs: 5 * 60_000 }], // paid AI calls
+  ['/api/invoices/assets', { windowMs: 60_000, max: 30, blockMs: 5 * 60_000 }],
+  ['/api/', { windowMs: 60_000, max: 240, blockMs: 5 * 60_000 }],
+]
+const DEFAULT: Rule = { windowMs: 60_000, max: 240, blockMs: 5 * 60_000 }
+const rule = (path: string) => RULES.find(([p]) => path.startsWith(p))?.[1] || DEFAULT
+const group = (path: string) => RULES.find(([p]) => path.startsWith(p))?.[0] || 'other'
+
+const URL = process.env.UPSTASH_REDIS_REST_URL
+const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN
+
+async function redis(cmd: string[]): Promise<unknown> {
+  const res = await fetch(URL!, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd), cache: 'no-store' })
+  if (!res.ok) throw new Error(`Upstash ${res.status}`)
+  const body = (await res.json()) as { result?: unknown; error?: string }
+  if (body.error) throw new Error(body.error)
+  return body.result
 }
 
-interface RateLimitEntry {
-  count: number
-  resetTime: number
-  blockedUntil?: number
-}
+type Result = { allowed: boolean; reason?: string; retryAfter?: number }
+const memory = new Map<string, { count: number; reset: number; blockedUntil?: number }>()
 
-// In-memory store for rate limiting (use Redis in production)
-const rateLimitStore = new Map<string, RateLimitEntry>()
-
-// Different rate limits for different endpoints
-const rateLimitConfigs: Record<string, RateLimitConfig> = {
-  // Authentication endpoints - stricter limits
-  '/api/auth/login': { windowMs: 15 * 60 * 1000, maxRequests: 5, blockDurationMs: 30 * 60 * 1000 },
-  
-  // Payment endpoints - very strict
-  '/api/payment': { windowMs: 5 * 60 * 1000, maxRequests: 10, blockDurationMs: 60 * 60 * 1000 },
-  '/api/checkout': { windowMs: 5 * 60 * 1000, maxRequests: 5, blockDurationMs: 30 * 60 * 1000 },
-  
-  // Cart endpoints - moderate limits to prevent abuse
-  '/api/cart': { windowMs: 60 * 1000, maxRequests: 30, blockDurationMs: 5 * 60 * 1000 },
-  
-  // Newsletter subscription - moderate limits to prevent spam
-  '/api/newsletter/subscribe': { windowMs: 60 * 60 * 1000, maxRequests: 5, blockDurationMs: 60 * 60 * 1000 },
-  
-  // Public API endpoints - higher limits for products (used for infinite scroll)
-  '/api/products': { windowMs: 60 * 1000, maxRequests: 120, blockDurationMs: 2 * 60 * 1000 },
-  '/api/categories': { windowMs: 60 * 1000, maxRequests: 60, blockDurationMs: 5 * 60 * 1000 },
-  '/api/advertisements': { windowMs: 60 * 1000, maxRequests: 60, blockDurationMs: 5 * 60 * 1000 },
-  
-  // Admin endpoints - moderate limits
-  '/api/admin': { windowMs: 60 * 1000, maxRequests: 30, blockDurationMs: 10 * 60 * 1000 },
-  
-  // Supplier endpoints - moderate limits
-  '/api/supplier/products': { windowMs: 60 * 1000, maxRequests: 60, blockDurationMs: 5 * 60 * 1000 },
-  '/api/supplier/orders': { windowMs: 60 * 1000, maxRequests: 60, blockDurationMs: 5 * 60 * 1000 },
-  '/api/supplier/logo-upload': { windowMs: 60 * 1000, maxRequests: 10, blockDurationMs: 10 * 60 * 1000 }, // Stricter for file uploads
-  '/api/supplier-plans': { windowMs: 60 * 1000, maxRequests: 60, blockDurationMs: 5 * 60 * 1000 },
-  '/api/supplier': { windowMs: 60 * 1000, maxRequests: 60, blockDurationMs: 5 * 60 * 1000 }, // Catch-all for other supplier endpoints
-  
-  // General API endpoints
-  default: { windowMs: 60 * 1000, maxRequests: 100, blockDurationMs: 5 * 60 * 1000 }
-}
-
-export function enhancedRateLimit(request: NextRequest): { allowed: boolean; reason?: string; retryAfter?: number } {
-  const clientIP = getClientIP(request)
-  const pathname = request.nextUrl.pathname
-  
-  // Get rate limit config for this endpoint
-  const config = getRateLimitConfig(pathname)
-  const key = `${clientIP}:${pathname}`
-  
+function inMemory(key: string, r: Rule): Result {
   const now = Date.now()
-  const entry = rateLimitStore.get(key)
-  
-  // Check if currently blocked
-  if (entry?.blockedUntil && now < entry.blockedUntil) {
-    return {
-      allowed: false,
-      reason: 'Rate limit exceeded. Account temporarily blocked.',
-      retryAfter: Math.ceil((entry.blockedUntil - now) / 1000)
-    }
-  }
-  
-  // Reset if window has expired
-  if (!entry || now > entry.resetTime) {
-    rateLimitStore.set(key, {
-      count: 1,
-      resetTime: now + config.windowMs
-    })
-    return { allowed: true }
-  }
-  
-  // Increment count
-  entry.count++
-  
-  // Check if limit exceeded
-  if (entry.count > config.maxRequests) {
-    // Block the IP
-    entry.blockedUntil = now + config.blockDurationMs
-    entry.count = 0 // Reset count
-    
-    return {
-      allowed: false,
-      reason: 'Rate limit exceeded. Too many requests.',
-      retryAfter: Math.ceil(config.blockDurationMs / 1000)
-    }
-  }
-  
+  const e = memory.get(key)
+  if (e?.blockedUntil && now < e.blockedUntil) return { allowed: false, reason: 'Too many requests', retryAfter: Math.ceil((e.blockedUntil - now) / 1000) }
+  if (!e || now > e.reset) { memory.set(key, { count: 1, reset: now + r.windowMs }); return { allowed: true } }
+  e.count++
+  if (e.count > r.max) { e.blockedUntil = now + r.blockMs; e.count = 0; return { allowed: false, reason: 'Too many requests', retryAfter: Math.ceil(r.blockMs / 1000) } }
   return { allowed: true }
 }
 
-function getClientIP(request: NextRequest): string {
-  const forwarded = request.headers.get('x-forwarded-for')
-  const realIP = request.headers.get('x-real-ip')
-  const cfConnectingIP = request.headers.get('cf-connecting-ip')
-  
-  if (cfConnectingIP) return cfConnectingIP
-  if (realIP) return realIP
-  if (forwarded) return forwarded.split(',')[0].trim()
-  
-  return 'unknown'
-}
-
-function getRateLimitConfig(pathname: string): RateLimitConfig {
-  // Find matching config
-  for (const [pattern, config] of Object.entries(rateLimitConfigs)) {
-    if (pattern !== 'default' && pathname.startsWith(pattern)) {
-      return config
+/** Counts per visitor IP and endpoint group (all of /api/... shares one budget). */
+export async function enhancedRateLimit(request: NextRequest): Promise<Result> {
+  const path = request.nextUrl.pathname
+  const r = rule(path)
+  const key = `ratelimit:admin:${group(path)}:${clientIp(request) || 'unknown'}`
+  if (!URL || !TOKEN) return inMemory(key, r)
+  try {
+    if (Number(await redis(['EXISTS', `${key}:blocked`])) === 1) {
+      const ttl = Number(await redis(['PTTL', `${key}:blocked`]))
+      return { allowed: false, reason: 'Too many requests', retryAfter: Math.max(1, Math.ceil((ttl > 0 ? ttl : r.blockMs) / 1000)) }
     }
-  }
-  
-  return rateLimitConfigs.default
-}
-
-// Cleanup expired entries periodically
-setInterval(() => {
-  const now = Date.now()
-  for (const [key, entry] of rateLimitStore.entries()) {
-    if (now > entry.resetTime && (!entry.blockedUntil || now > entry.blockedUntil)) {
-      rateLimitStore.delete(key)
+    const count = Number(await redis(['INCR', `${key}:window`]))
+    if (count === 1) await redis(['PEXPIRE', `${key}:window`, String(r.windowMs)])
+    if (count > r.max) {
+      await redis(['SET', `${key}:blocked`, '1', 'PX', String(r.blockMs)])
+      return { allowed: false, reason: 'Too many requests', retryAfter: Math.ceil(r.blockMs / 1000) }
     }
+    return { allowed: true }
+  } catch {
+    logger.warn('Admin rate limit: Upstash unavailable, using memory')
+    return inMemory(key, r)
   }
-}, 5 * 60 * 1000) // Cleanup every 5 minutes
-
-// Security monitoring
-export function logSecurityEvent(event: string, details: any, request: NextRequest) {
-  const clientIP = getClientIP(request)
-  const userAgent = request.headers.get('user-agent') || 'unknown'
-  const timestamp = new Date().toISOString()
-  
-  logger.log(`[SECURITY] ${timestamp} - ${event}`, {
-    ip: clientIP,
-    userAgent,
-    path: request.nextUrl.pathname,
-    method: request.method,
-    ...details
-  })
-  
-  // In production, send to monitoring service
-  // Example: sendToMonitoringService(event, { ip: clientIP, ...details })
 }
 
-
-
-
-
-
-
-
+/** For the System page: which backend is in use and whether it answers. */
+export async function getRateLimitBackendStatus(): Promise<{ backend: 'upstash' | 'memory'; configured: boolean; healthy: boolean }> {
+  if (!URL || !TOKEN) return { backend: 'memory', configured: false, healthy: true }
+  try { await redis(['PING']); return { backend: 'upstash', configured: true, healthy: true } }
+  catch { return { backend: 'upstash', configured: true, healthy: false } }
+}
