@@ -11,7 +11,7 @@ export const GET = withAdmin(async ({ db, profile }) => {
   const owner = profile.role === 'owner' // money owed out (payouts, refunds) is shown to owners only
   const now = Date.now()
   const since = (days: number) => new Date(now - days * 86400_000).toISOString()
-  const [orders, confirmed, products, profiles, offers, refunds, docs, L, reviews, projects] = await Promise.all([
+  const [orders, confirmed, products, profiles, offers, refunds, docs, L, reviews, projects, freight] = await Promise.all([
     db.from('orders').select('id, order_number, created_at, total_amount, payment_status, status, delivery_option, shipping_address').gte('created_at', since(30)).order('created_at', { ascending: false }).limit(2000),
     db.from('confirmed_orders').select('order_id, status'),
     db.from('products').select('id, in_stock, stock_quantity, is_hidden'),
@@ -26,6 +26,7 @@ export const GET = withAdmin(async ({ db, profile }) => {
     owner ? ledger(db).catch(() => null) : Promise.resolve(null),
     db.from('product_reviews').select('id', { count: 'exact', head: true }).gte('created_at', since(7)),
     loadProjects(db).catch(() => []),
+    db.from('orders').select('import_freight_status').in('import_freight_status', ['pending_quote', 'quoted']).eq('payment_status', 'paid').neq('status', 'cancelled'),
   ])
   const liveProjects = projects.filter((p) => p.stage !== 'cancelled')
   const refundRows = refunds.data || []
@@ -64,6 +65,7 @@ export const GET = withAdmin(async ({ db, profile }) => {
     people: { customers: people.filter((p) => !p.is_supplier).length, newCustomers: people.filter((p) => !p.is_supplier && new Date(p.created_at).getTime() >= now - 30 * 86400_000).length, sellers: people.filter((p) => p.is_supplier).length, sellersToVerify: people.filter((p) => p.is_supplier && !p.is_verified).length },
     offersWaiting: offers.count || 0,
     newReviews: reviews.count || 0,
+    chinaFreight: { toPrice: (freight.data || []).filter((f) => f.import_freight_status === 'pending_quote').length, toCollect: (freight.data || []).filter((f) => f.import_freight_status === 'quoted').length },
     projects: {
       open: liveProjects.filter((p) => OPEN_STAGES.includes(p.stage)).length,
       overdue: liveProjects.filter((p) => p.overdue).length,

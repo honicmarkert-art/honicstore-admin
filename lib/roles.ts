@@ -23,6 +23,7 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/system(\/|$)/ },
   { path: /^\/api\/admins(\/|$)/ },
   { path: /^\/api\/reports(\/|$)/ },
+  { path: /^\/api\/import-freight(\/|$)/, methods: ['PUT', 'POST', 'PATCH', 'DELETE'] }, // shipping prices
   { path: /^\/api\/export(\/|$)/ }, // data leaving the admin (customer details, money)
   { path: /^\/api\/sellers\/[^/]+\/documents$/ },
   { path: /^\/api\/sellers\/[^/]+$/, methods: ['PATCH', 'POST', 'DELETE'] }, // approve / suspend / change plan

@@ -33,6 +33,9 @@ const Action = z.discriminatedUnion('action', [
   z.object({ action: z.literal('confirm') }),
   z.object({ action: z.literal('status'), status: z.enum(['shipped', 'ready_for_pickup', 'delivered', 'picked_up']), tracking: z.string().trim().max(80).optional() }),
   z.object({ action: z.literal('cancel'), reason: z.string().trim().min(3, 'Give a short reason').max(300) }),
+  // Buy from China: shipping priced after weighing (pending_quote -> quoted -> paid, collected on arrival)
+  z.object({ action: z.literal('freight_quote'), amount: z.number().int().min(0).max(1_000_000_000), note: z.string().trim().max(300).optional() }),
+  z.object({ action: z.literal('freight_paid'), reference: z.string().trim().min(2, 'Enter how it was paid (transaction ID or receipt)').max(80) }),
   z.object({ action: z.literal('refund'), reference: z.string().trim().min(4, 'Enter the transaction ID of the refund').max(80), amount: z.number().positive().optional() }),
 ])
 
@@ -107,6 +110,28 @@ export const POST = withAdmin<P>(async ({ db, params, request, user, profile, au
     const c = await db.from('orders').update({ status: s, ...(tracking ? { tracking_number: tracking } : {}), updated_at: now }).eq('id', o.id)
     if (c.error) logger.error(`[admin order ${o.order_number}] orders row status:`, c.error.message)
     await audit('ORDER_STATUS', { resourceType: 'order', resourceId: o.order_number, status: s, tracking })
+    return adminJson({ ok: true })
+  }
+
+  if (body!.action === 'freight_quote') {
+    if (!['pending_quote', 'quoted'].includes(String(o.import_freight_status))) return adminError('This order has no China shipping waiting for a price.')
+    const details = { ...(o.import_freight_details || {}), quoteNote: body!.note || null, quotedAt: now, quotedBy: user.id }
+    const { data: done, error } = await db.from('orders')
+      .update({ import_freight_status: 'quoted', import_freight_quote_tzs: body!.amount, import_freight_details: details, import_freight_updated_at: now, updated_at: now })
+      .eq('id', o.id).in('import_freight_status', ['pending_quote', 'quoted']).select('id')
+    if (error) return fail('save the shipping price', error)
+    if (!done?.length) return raced()
+    await audit('ORDER_FREIGHT_QUOTED', { resourceType: 'order', resourceId: o.order_number, amount: body!.amount, mode: o.import_freight_mode })
+    return adminJson({ ok: true })
+  }
+  if (body!.action === 'freight_paid') {
+    if (o.import_freight_status !== 'quoted') return adminError('Set the shipping price first.')
+    const { data: done, error } = await db.from('orders')
+      .update({ import_freight_status: 'paid', import_freight_reference: body!.reference, import_freight_updated_at: now, updated_at: now })
+      .eq('id', o.id).eq('import_freight_status', 'quoted').select('id')
+    if (error) return fail('record the shipping payment', error)
+    if (!done?.length) return raced()
+    await audit('ORDER_FREIGHT_PAID', { resourceType: 'order', resourceId: o.order_number, amount: o.import_freight_quote_tzs, reference: body!.reference })
     return adminJson({ ok: true })
   }
 

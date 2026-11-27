@@ -22,6 +22,13 @@ export const ProductInput = z.object({
   is_featured: z.boolean().optional(),
   is_new: z.boolean().optional(),
   return_time_value: z.number().int().positive().max(365).optional().nullable(),
+  /** Buy from China item (shipping by air or sea, priced from the size and weight below) */
+  import_china: z.boolean().optional(),
+  /** packed size and weight of one piece */
+  weight_kg: z.number().positive().max(100_000).optional().nullable(),
+  length_cm: z.number().positive().max(10_000).optional().nullable(),
+  width_cm: z.number().positive().max(10_000).optional().nullable(),
+  height_cm: z.number().positive().max(10_000).optional().nullable(),
 })
 export type ProductInputT = z.infer<typeof ProductInput>
 

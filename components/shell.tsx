@@ -12,7 +12,7 @@ import { RoleProvider } from '@/components/role'
 import { GlobalSearch } from '@/components/global-search'
 import { ownerOnlyPage, roleLabel, type AdminRole } from '@/lib/roles'
 import {
-  BarChart3, Boxes, ExternalLink, FileText, FolderKanban, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
+  BarChart3, Boxes, Plane, ExternalLink, FileText, FolderKanban, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
   Package, ShieldCheck, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
 } from 'lucide-react'
 
@@ -28,6 +28,7 @@ const NAV: { group: string; items: { href: string; label: string; icon: React.El
   { group: 'Catalogue', items: [
     { href: '/products', label: 'Products', icon: Boxes },
     { href: '/categories', label: 'Categories', icon: FolderTree },
+    { href: '/import-freight', label: 'China shipping', icon: Plane },
   ] },
   { group: 'People', items: [
     { href: '/customers', label: 'Customers', icon: Users },

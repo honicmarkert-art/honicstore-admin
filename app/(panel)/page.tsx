@@ -2,7 +2,7 @@
 
 import { Suspense } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRight, Boxes, CheckCircle2, Clock, FileText, FolderKanban, HandCoins, MessagesSquare, Package, PackageMinus, RefreshCw, RotateCcw, Store, Truck, Users, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Boxes, CheckCircle2, Clock, FileText, FolderKanban, HandCoins, MessagesSquare, Plane, Package, PackageMinus, RefreshCw, RotateCcw, Store, Truck, Users, Wallet } from 'lucide-react'
 import { Btn, Card, PageHeader, Stat, Table, td, tsh, ago, useAdmin } from '@/components/kit'
 import { stageBadge } from '@/components/order-stage'
 import { useSearchParams } from 'next/navigation'
@@ -15,6 +15,7 @@ type Overview = {
   people: { customers: number; newCustomers: number; sellers: number; sellersToVerify: number }
   offersWaiting: number
   newReviews: number
+  chinaFreight: { toPrice: number; toCollect: number }
   projects: { open: number; overdue: number; overBudget: number; invoiced: number; received: number; owed: number; spent: number; margin: number }
   refundsDue: { count: number; amount: number }
   payoutsDue: { sellers: number; amount: number }
@@ -33,6 +34,8 @@ function OverviewInner() {
   const todo: { n: number; label: string; extra?: string; href: string; icon: React.ElementType; urgent?: boolean }[] = data ? [
     { n: data.orders.toConfirm, label: 'paid orders to confirm', href: '/orders?view=to_confirm', icon: CheckCircle2, urgent: true },
     { n: data.orders.toShip, label: 'orders to ship / prepare', href: '/orders?view=to_ship', icon: Truck, urgent: true },
+    { n: data.chinaFreight.toPrice, label: 'China orders to weigh and price shipping', href: '/orders?view=to_ship', icon: Plane, urgent: true },
+    { n: data.chinaFreight.toCollect, label: 'China shipping prices to collect', href: '/orders?view=all', icon: Plane },
     { n: data.refundsDue.count, label: 'refunds to send', extra: tsh(data.refundsDue.amount), href: '/orders?view=refunds', icon: RotateCcw, urgent: true },
     { n: data.payoutsDue.sellers, label: `seller${data.payoutsDue.sellers === 1 ? '' : 's'} to pay`, extra: tsh(data.payoutsDue.amount), href: '/payouts', icon: Wallet },
     { n: data.offersWaiting, label: 'price offers waiting', href: '/offers', icon: HandCoins },

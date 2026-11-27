@@ -11,8 +11,11 @@ export type ProductData = {
   price: number; original_price: number | null; stock_quantity: number; description: string | null
   specifications: Record<string, string> | null; image: string | null; gallery: string[] | null
   shipping_size: 'small' | 'medium' | 'large' | null; free_delivery: boolean; is_hidden: boolean; is_featured: boolean; is_new: boolean; return_time_value: number | null
+  import_china: boolean; weight_kg: number | null; length_cm: number | null; width_cm: number | null; height_cm: number | null
 }
-const EMPTY: ProductData = { name: '', brand: '', model: '', sku: '', category_id: null, price: 0, original_price: null, stock_quantity: 1, description: '', specifications: {}, image: null, gallery: [], shipping_size: null, free_delivery: false, is_hidden: false, is_featured: false, is_new: true, return_time_value: 7 }
+const EMPTY: ProductData = { name: '', brand: '', model: '', sku: '', category_id: null, price: 0, original_price: null, stock_quantity: 1, description: '', specifications: {}, image: null, gallery: [], shipping_size: null, free_delivery: false, is_hidden: false, is_featured: false, is_new: true, return_time_value: 7, import_china: false, weight_kg: null, length_cm: null, width_cm: null, height_cm: null }
+/** decimal size / weight field: empty = not set */
+const dec = (v: string) => { const n = Number(v.replace(',', '.').replace(/[^0-9.]/g, '')); return Number.isFinite(n) && n > 0 ? Math.round(n * 1000) / 1000 : null }
 
 export function ProductForm({ id, initial, variants = 0 }: { id?: number; initial?: Partial<ProductData>; variants?: number }) {
   const router = useRouter()
@@ -118,6 +121,19 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
             </Field>
             <Field label="Return window (days)"><input inputMode="numeric" value={p.return_time_value || ''} onChange={(e) => set('return_time_value', num(e.target.value) || null)} className={input} /></Field>
             <div className="flex items-center justify-between gap-3"><span className="text-sm">Free delivery</span><Toggle label="Free delivery" on={p.free_delivery} onChange={(v) => set('free_delivery', v)} /></div>
+          </div>
+        </Card>
+        <Card title="Size & weight (packed, one piece)">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3"><span className="text-sm"><b className="block">Buy from China item</b><span className="text-xs text-slate-500">Imported to order; shoppers choose air or sea</span></span><Toggle label="Buy from China item" on={p.import_china} onChange={(v) => set('import_china', v)} /></div>
+            <div className="grid grid-cols-3 gap-2">
+              <Field label="Length cm"><input inputMode="decimal" value={p.length_cm ?? ''} onChange={(e) => set('length_cm', dec(e.target.value))} className={`${input} tabular-nums`} /></Field>
+              <Field label="Width cm"><input inputMode="decimal" value={p.width_cm ?? ''} onChange={(e) => set('width_cm', dec(e.target.value))} className={`${input} tabular-nums`} /></Field>
+              <Field label="Height cm"><input inputMode="decimal" value={p.height_cm ?? ''} onChange={(e) => set('height_cm', dec(e.target.value))} className={`${input} tabular-nums`} /></Field>
+            </div>
+            <Field label="Weight kg" hint={p.import_china ? (p.weight_kg && p.length_cm && p.width_cm && p.height_cm ? 'Shoppers see the air and sea shipping price.' : 'Without all four, shipping is priced after weighing and paid on arrival.') : 'Optional for local items.'}>
+              <input inputMode="decimal" value={p.weight_kg ?? ''} onChange={(e) => set('weight_kg', dec(e.target.value))} className={`${input} tabular-nums`} />
+            </Field>
           </div>
         </Card>
         <Card title="Visibility">

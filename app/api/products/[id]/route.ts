@@ -13,7 +13,7 @@ const pid = (s: string) => (/^\d+$/.test(s) ? Number(s) : null)
 export const GET = withAdmin<P>(async ({ db, params }) => {
   const id = pid(params.id)
   if (!id) return adminError('Product not found', 404)
-  const { data } = await db.from('products').select('id, name, brand, model, sku, category_id, price, original_price, stock_quantity, in_stock, description, specifications, image, gallery, shipping_size, free_delivery, is_hidden, is_featured, is_new, return_time_value, supplier_id, slug, sold_count, views, created_at, updated_at').eq('id', id).maybeSingle()
+  const { data } = await db.from('products').select('id, name, brand, model, sku, category_id, price, original_price, stock_quantity, in_stock, description, specifications, image, gallery, shipping_size, free_delivery, is_hidden, is_featured, is_new, return_time_value, import_china, weight_kg, length_cm, width_cm, height_cm, supplier_id, slug, sold_count, views, created_at, updated_at').eq('id', id).maybeSingle()
   if (!data) return adminError('Product not found', 404)
   const { count: variants } = await db.from('product_variants').select('id', { count: 'exact', head: true }).eq('product_id', id)
   return adminJson({ product: { ...data, isHonic: !data.supplier_id || honicSellerIds().includes(data.supplier_id) }, variants: variants || 0 })
@@ -35,6 +35,7 @@ export const PATCH = withAdmin<P>(async ({ db, params, request, audit }) => {
   if (error || !data) return adminError('Could not save the product', 500)
   await audit('PRODUCT_UPDATED', { resourceType: 'product', resourceId: id, fields: Object.keys(b!) })
   revalidateShop('/products'); revalidateShop(`/products/${data.slug || id}`); revalidateShop(`/products/${id}`); revalidateShop('/')
+  revalidateShop('/buy-from-china'); revalidateShop(`/buy-from-china/${id}`)
   return adminJson({ ok: true })
 })
 

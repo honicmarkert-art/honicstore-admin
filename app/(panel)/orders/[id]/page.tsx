@@ -14,6 +14,8 @@ type Detail = {
   order: {
     id: string; order_number: string; reference_id: string; created_at: string; total_amount: number; payment_status: string; payment_timestamp: string | null; status: string; delivery_option: string; pickup_id: string | null; tracking_number: string | null; failure_reason: string | null; notes: string | null; promotion_code: string | null; shipping_address: Addr; billing_address: Addr; user_id: string | null
     refund_status: 'due' | 'paid' | null; refund_amount: number | null; refund_reference: string | null; refunded_at: string | null
+    import_freight_mode: 'air' | 'sea' | null; import_freight_tzs: number | null; import_freight_status: 'included' | 'pending_quote' | 'quoted' | 'paid' | null; import_freight_quote_tzs: number | null; import_freight_reference: string | null
+    import_freight_details: { chargeable?: number; unit?: string; rateUsd?: number; usd?: number; usdTzs?: number; measured?: number; unmeasured?: number; quoteNote?: string | null } | null
   }
   items: { id: string; product_id: number; product_name: string; variant_name: string | null; quantity: number; price: number; total_price: number }[]
   confirmed: { id: string; status: string; confirmed_at: string } | null
@@ -35,6 +37,9 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const isOwner = useIsOwner()
   const [refundRef, setRefundRef] = useState('')
   const [refundAmount, setRefundAmount] = useState('')
+  const [freightAmount, setFreightAmount] = useState('')
+  const [freightNote, setFreightNote] = useState('')
+  const [freightRef, setFreightRef] = useState('')
 
   const act = async (key: string, body: Record<string, unknown>, ok: string) => {
     setBusy(key); setMsg(null)
@@ -85,6 +90,34 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                 ) : st === 'ready_for_pickup' ? (
                   <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Waiting at the store (pickup ID <b className="font-mono">{o.pickup_id}</b>). Check their ID and pickup ID.</p><Btn variant="primary" busy={busy === 'picked'} onClick={() => act('picked', { action: 'status', status: 'picked_up' }, 'Marked picked up.')}><CheckCircle2 className="h-4 w-4" /> Picked up</Btn></div>
                 ) : <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Completed.</p>}
+            </Card>
+          )}
+          {o.import_freight_status && (
+            <Card title={`Shipping from China · ${o.import_freight_mode === 'sea' ? 'Sea' : 'Air'}`}>
+              {(() => {
+                const d = o.import_freight_details || {}
+                const priced = d.measured ? <p className="text-sm text-slate-600">In the order total: <b className="tabular-nums">{tsh(o.import_freight_tzs)}</b> for {d.measured} item{d.measured === 1 ? '' : 's'} ({d.chargeable} {d.unit} at ${d.rateUsd}/{d.unit}, TSh {Number(d.usdTzs || 0).toLocaleString('en-US')}/US$).</p> : null
+                if (o.import_freight_status === 'included') return <>{priced}<p className="mt-1 flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Fully paid with the order.</p></>
+                if (o.import_freight_status === 'paid') return <>{priced}<p className="mt-1 flex items-start gap-2 text-sm text-emerald-700"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /><span>Shipping after weighing: <b className="tabular-nums">{tsh(o.import_freight_quote_tzs)}</b> paid · <span className="font-mono">{o.import_freight_reference}</span></span></p></>
+                return (
+                  <div className="space-y-3">
+                    {priced}
+                    <Notice tone="info">{d.unmeasured || 'Some'} item{d.unmeasured === 1 ? '' : 's'} had no size or weight. Weigh the parcel when it arrives, set the shipping price here and tell the customer; they pay it on delivery or pickup.</Notice>
+                    {o.import_freight_status === 'quoted' && <p className="text-sm">Price set: <b className="tabular-nums">{tsh(o.import_freight_quote_tzs)}</b>{d.quoteNote ? ` · ${d.quoteNote}` : ''}. Waiting for payment.</p>}
+                    <div className="grid gap-3 sm:grid-cols-[150px_1fr_auto] sm:items-end">
+                      <Field label="Shipping price (TSh)"><input inputMode="numeric" value={freightAmount} onChange={(e) => setFreightAmount(e.target.value.replace(/D/g, ''))} className={`${input} tabular-nums`} placeholder={o.import_freight_quote_tzs ? String(Math.round(o.import_freight_quote_tzs)) : ''} /></Field>
+                      <Field label="Note (weight / size measured)"><input value={freightNote} maxLength={300} onChange={(e) => setFreightNote(e.target.value)} className={input} placeholder="e.g. 2.4 kg, 30×20×15 cm" /></Field>
+                      <Btn variant={o.import_freight_status === 'quoted' ? 'secondary' : 'primary'} busy={busy === 'fquote'} disabled={!freightAmount} onClick={() => act('fquote', { action: 'freight_quote', amount: Number(freightAmount), note: freightNote || undefined }, 'Shipping price saved. Tell the customer the amount.')}>{o.import_freight_status === 'quoted' ? 'Change price' : 'Set price'}</Btn>
+                    </div>
+                    {o.import_freight_status === 'quoted' && (
+                      <div className="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                        <Field label="Paid: transaction ID or receipt number"><input value={freightRef} maxLength={80} onChange={(e) => setFreightRef(e.target.value)} className={input} /></Field>
+                        <Btn variant="primary" busy={busy === 'fpaid'} disabled={freightRef.trim().length < 2} onClick={() => act('fpaid', { action: 'freight_paid', reference: freightRef.trim() }, 'Shipping payment recorded.')}>Record payment</Btn>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
             </Card>
           )}
           {cancelled && <Notice tone="error">Cancelled{o.failure_reason ? `: ${o.failure_reason}` : ''}.</Notice>}
