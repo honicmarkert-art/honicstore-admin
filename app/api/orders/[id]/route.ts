@@ -3,6 +3,7 @@ import { sendOrderCancellationEmail } from '@/lib/user-email-service'
 import { adjustOrderStock } from '@/lib/paid-order'
 import { logger } from '@/lib/logger'
 import { z } from '@/lib/zod'
+import { sendUtility, orderButton } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -122,7 +123,15 @@ export const POST = withAdmin<P>(async ({ db, params, request, user, profile, au
     if (error) return fail('save the shipping price', error)
     if (!done?.length) return raced()
     await audit('ORDER_FREIGHT_QUOTED', { resourceType: 'order', resourceId: o.order_number, amount: body!.amount, mode: o.import_freight_mode })
-    return adminJson({ ok: true })
+    // tell the customer the price (WhatsApp, if they ticked order updates); never blocks saving
+    const addr = (o.shipping_address || o.billing_address || {}) as { phone?: string; fullName?: string; full_name?: string }
+    const first = String(addr.fullName || addr.full_name || '').trim().split(/\s+/)[0] || 'Mteja'
+    const mode = o.import_freight_mode === 'sea' ? 'meli / sea' : 'ndege / air'
+    const wa = await sendUtility('import_shipping_price', addr.phone, {
+      params: [first, String(o.order_number), `TSh ${Math.round(body!.amount).toLocaleString('en-US')}`, mode],
+      button: orderButton(String(o.reference_id || '')), ref: String(o.order_number),
+    }).catch(() => ({ ok: false }))
+    return adminJson({ ok: true, whatsapp: wa.ok })
   }
   if (body!.action === 'freight_paid') {
     if (o.import_freight_status !== 'quoted') return adminError('Set the shipping price first.')

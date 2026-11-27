@@ -28,7 +28,8 @@ export const POST = withAdmin<{ id: string }>(async ({ request, params, user, db
 
   const site = (process.env.NEXT_PUBLIC_SITE_URL || 'https://honiccompanystore.com').replace(/\/$/, '')
   const { data: product } = await supabase.from('products').select('id, slug, supplier_id, user_id').eq('id', offer.product_id).maybeSingle()
-  const productUrl = `${site}/products/${product?.slug || offer.product_id}`
+  const productPath = product?.slug ? `${offer.product_id}-${product.slug}` : String(offer.product_id) // the shop reads the leading number
+  const productUrl = `${site}/products/${productPath}`
   const waTo = (text: string) => `https://wa.me/${offer.phone}?text=${encodeURIComponent(text)}`
   const now = new Date()
 
@@ -86,7 +87,7 @@ export const POST = withAdmin<{ id: string }>(async ({ request, params, user, db
     if (!sentByApi) {
       const r = await sendUtility('offer_reply', offer.phone, {
         params: [String(offer.name || 'Mteja').split(/\s+/)[0], offer.product_name, tsh(agreed), String(qty), code, String(OFFER_COUPON_HOURS)],
-        button: String(product?.slug || offer.product_id), ref: offer.ref, requireConsent: false, // a reply to the customer's own request
+        button: productPath, ref: offer.ref, requireConsent: false, // a reply to the customer's own request
       })
       sentByApi = r.ok
     }
