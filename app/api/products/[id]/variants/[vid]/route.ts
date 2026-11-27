@@ -1,5 +1,5 @@
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
-import { VariantInput, refreshProductPages, syncProductStock } from '@/lib/variants'
+import { VariantPatch, refreshProductPages, syncProductStock } from '@/lib/variants'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -11,8 +11,14 @@ const num = (s: string) => (/^\d+$/.test(s) ? Number(s) : null)
 export const PATCH = withAdmin<P>(async ({ db, params, request, audit }) => {
   const id = num(params.id), vid = num(params.vid)
   if (!id || !vid) return adminError('Option not found', 404)
-  const [b, err] = await readBody(request, VariantInput.partial())
+  const [b, err] = await readBody(request, VariantPatch)
   if (err) return err
+  // one of price / was-price changes alone: compare with the stored value (the database also refuses it)
+  if ((b!.original_price != null) !== (b!.price != null)) {
+    const { data: cur } = await db.from('product_variants').select('price, original_price').eq('id', vid).eq('product_id', id).maybeSingle()
+    const price = b!.price ?? Number(cur?.price), was = b!.original_price !== undefined ? b!.original_price : cur?.original_price
+    if (was != null && Number(was) <= price) return adminError('The "was" price must be higher than the price.')
+  }
   const patch: Record<string, unknown> = { ...b!, updated_at: new Date().toISOString() }
   if (typeof b!.stock_quantity === 'number') patch.in_stock = b!.stock_quantity > 0
   if (b!.image === '') patch.image = null
