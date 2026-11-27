@@ -1,5 +1,7 @@
 import { withAdmin, adminJson } from '@/lib/route'
 import { earnings, ledger } from '@/lib/payouts'
+import { loadProjects } from '@/lib/projects-server'
+import { OPEN_STAGES } from '@/lib/projects'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -9,7 +11,7 @@ export const GET = withAdmin(async ({ db, profile }) => {
   const owner = profile.role === 'owner' // money owed out (payouts, refunds) is shown to owners only
   const now = Date.now()
   const since = (days: number) => new Date(now - days * 86400_000).toISOString()
-  const [orders, confirmed, products, profiles, offers, refunds, docs, L, reviews] = await Promise.all([
+  const [orders, confirmed, products, profiles, offers, refunds, docs, L, reviews, projects] = await Promise.all([
     db.from('orders').select('id, order_number, created_at, total_amount, payment_status, status, delivery_option, shipping_address').gte('created_at', since(30)).order('created_at', { ascending: false }).limit(2000),
     db.from('confirmed_orders').select('order_id, status'),
     db.from('products').select('id, in_stock, stock_quantity, is_hidden'),
@@ -23,7 +25,9 @@ export const GET = withAdmin(async ({ db, profile }) => {
       .or('payload->>documentKind.is.null,payload->>documentKind.eq.invoice').limit(2000),
     owner ? ledger(db).catch(() => null) : Promise.resolve(null),
     db.from('product_reviews').select('id', { count: 'exact', head: true }).gte('created_at', since(7)),
+    loadProjects(db).catch(() => []),
   ])
+  const liveProjects = projects.filter((p) => p.stage !== 'cancelled')
   const refundRows = refunds.data || []
   const owedRows = (docs.data || []).map((d) => {
     const recs = (d.payments as { records?: { amount?: number }[] } | null)?.records
@@ -60,6 +64,16 @@ export const GET = withAdmin(async ({ db, profile }) => {
     people: { customers: people.filter((p) => !p.is_supplier).length, newCustomers: people.filter((p) => !p.is_supplier && new Date(p.created_at).getTime() >= now - 30 * 86400_000).length, sellers: people.filter((p) => p.is_supplier).length, sellersToVerify: people.filter((p) => p.is_supplier && !p.is_verified).length },
     offersWaiting: offers.count || 0,
     newReviews: reviews.count || 0,
+    projects: {
+      open: liveProjects.filter((p) => OPEN_STAGES.includes(p.stage)).length,
+      overdue: liveProjects.filter((p) => p.overdue).length,
+      overBudget: liveProjects.filter((p) => p.overBudget).length,
+      invoiced: liveProjects.reduce((a, p) => a + p.money.invoiced, 0),
+      received: liveProjects.reduce((a, p) => a + p.money.received, 0),
+      owed: liveProjects.reduce((a, p) => a + p.money.owed, 0),
+      spent: liveProjects.reduce((a, p) => a + p.money.spentTotal, 0),
+      margin: liveProjects.reduce((a, p) => a + p.money.margin, 0),
+    },
     refundsDue: { count: refundRows.length, amount: refundRows.reduce((a, r) => a + Number(r.refund_amount ?? r.total_amount ?? 0), 0) },
     payoutsDue: { sellers: payoutRows.length, amount: Math.round(payoutRows.reduce((a, d) => a + d, 0)) },
     invoicesOwed: owedSum(false),

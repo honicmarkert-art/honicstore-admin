@@ -15,6 +15,7 @@ type Overview = {
   people: { customers: number; newCustomers: number; sellers: number; sellersToVerify: number }
   offersWaiting: number
   newReviews: number
+  projects: { open: number; overdue: number; overBudget: number; invoiced: number; received: number; owed: number; spent: number; margin: number }
   refundsDue: { count: number; amount: number }
   payoutsDue: { sellers: number; amount: number }
   invoicesOwed: { count: number; amount: number }
@@ -40,6 +41,8 @@ function OverviewInner() {
     { n: data.people.sellersToVerify, label: 'sellers to verify', href: '/sellers?filter=to_verify', icon: Store },
     { n: data.newReviews, label: 'new reviews this week', href: '/reviews', icon: MessagesSquare },
     { n: data.invoicesOwed.count, label: 'invoices not fully paid', extra: tsh(data.invoicesOwed.amount), href: '/documents?scope=main&kind=invoice&status=owed', icon: FileText },
+    { n: data.projects.overdue, label: 'projects past their due date', href: '/projects/list?stage=open', icon: FolderKanban, urgent: true },
+    { n: data.projects.overBudget, label: 'projects spending more than invoiced', href: '/projects', icon: FolderKanban },
     { n: data.projectInvoicesOwed.count, label: 'project invoices not fully paid', extra: tsh(data.projectInvoicesOwed.amount), href: '/documents?scope=project&kind=invoice&status=owed', icon: FolderKanban },
   ].filter((t) => t.n > 0) : []
   const todoCard = (
@@ -98,6 +101,19 @@ function OverviewInner() {
         <Stat label="Sellers" value={data?.people.sellers ?? '…'} icon={<Store className="h-4 w-4" />} href="/sellers" tone="sky" />
         <Stat label="Offers waiting" value={data?.offersWaiting ?? '…'} icon={<HandCoins className="h-4 w-4" />} href="/offers" tone="orange" />
       </div>
+
+      <Card title={<span className="flex items-center gap-2"><FolderKanban className="h-4 w-4 text-orange-500" /> Honic Projects</span>} action={<Link href="/projects" className="text-sm font-semibold text-orange-600 hover:underline">Open</Link>} className="mt-5">
+        {!data ? <div className="h-20 animate-pulse rounded-xl bg-slate-100" /> : (
+          <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
+            <div><dt className="text-xs text-slate-500">Open projects</dt><dd className="text-lg font-bold tabular-nums">{data.projects.open}</dd></div>
+            <div><dt className="text-xs text-slate-500">Overdue</dt><dd className={`text-lg font-bold tabular-nums ${data.projects.overdue ? 'text-red-600' : ''}`}>{data.projects.overdue}</dd></div>
+            <div><dt className="text-xs text-slate-500">Invoiced</dt><dd className="font-bold tabular-nums">{tsh(data.projects.invoiced)}</dd></div>
+            <div><dt className="text-xs text-slate-500">Received</dt><dd className="font-bold tabular-nums text-emerald-700">{tsh(data.projects.received)}</dd></div>
+            <div><dt className="text-xs text-slate-500">Still owed</dt><dd className="font-bold tabular-nums text-orange-600">{tsh(data.projects.owed)}</dd></div>
+            <div><dt className="text-xs text-slate-500">Margin</dt><dd className={`font-bold tabular-nums ${data.projects.margin < 0 ? 'text-red-600' : ''}`}>{tsh(data.projects.margin)}</dd><span className="text-xs text-slate-500">after {tsh(data.projects.spent)} spent</span></div>
+          </dl>
+        )}
+      </Card>
 
       <Card title="Latest orders" action={<Link href="/orders" className="text-sm font-semibold text-orange-600 hover:underline">All orders</Link>} className="mt-5" pad={false}>
         <Table head={['Order', 'Customer', 'Placed', 'Total', 'Status']} loading={!data && loading}>

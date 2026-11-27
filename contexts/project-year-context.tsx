@@ -19,11 +19,12 @@ export function ProjectYearProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const saved = Number(window.localStorage.getItem(STORAGE_KEY))
-    if (years.includes(saved)) setYearState(saved)
+    if (saved === 0 && window.localStorage.getItem(STORAGE_KEY) === "0") setYearState(0) // "All years"
+    else if (years.includes(saved)) setYearState(saved)
   }, [years])
 
   const setYear = (next: number) => {
-    if (!years.includes(next)) return
+    if (next !== 0 && !years.includes(next)) return
     setYearState(next)
     window.localStorage.setItem(STORAGE_KEY, String(next))
   }
