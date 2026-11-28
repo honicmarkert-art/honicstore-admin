@@ -37,6 +37,8 @@ export const ProductInput = z.object({
   same_day_delivery: z.boolean().optional(),
   /** pictures of the spec sheet / datasheet, shown under Specifications */
   specification_images: z.array(url).max(20).optional().nullable(),
+  /** older extra photos ({ imageUrl }); the editor folds them into the gallery and saves [] */
+  variant_images: z.array(z.object({ imageUrl: url })).max(20).optional(),
   /** web address part after the id: /products/<id>-<slug> */
   slug: z.string().trim().min(3).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use small letters, numbers and dashes').optional(),
 })

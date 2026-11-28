@@ -13,7 +13,7 @@ const pid = (s: string) => (/^\d+$/.test(s) ? Number(s) : null)
 export const GET = withAdmin<P>(async ({ db, params }) => {
   const id = pid(params.id)
   if (!id) return adminError('Product not found', 404)
-  const { data } = await db.from('products').select('id, name, brand, model, sku, category_id, price, original_price, stock_quantity, in_stock, description, specifications, image, gallery, shipping_size, free_delivery, is_hidden, is_featured, is_new, return_time_value, import_china, weight_kg, length_cm, width_cm, height_cm, video, view360, same_day_delivery, specification_images, supplier_id, slug, sold_count, views, created_at, updated_at').eq('id', id).maybeSingle()
+  const { data } = await db.from('products').select('id, name, brand, model, sku, category_id, price, original_price, stock_quantity, in_stock, description, specifications, image, gallery, shipping_size, free_delivery, is_hidden, is_featured, is_new, return_time_value, import_china, weight_kg, length_cm, width_cm, height_cm, video, view360, same_day_delivery, specification_images, variant_images, supplier_id, slug, sold_count, views, created_at, updated_at').eq('id', id).maybeSingle()
   if (!data) return adminError('Product not found', 404)
   const { count: variants } = await db.from('product_variants').select('id', { count: 'exact', head: true }).eq('product_id', id)
   return adminJson({ product: { ...data, isHonic: !data.supplier_id || honicSellerIds().includes(data.supplier_id) }, variants: variants || 0 })

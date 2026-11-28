@@ -23,6 +23,8 @@ export type ProductData = {
   shipping_size: 'small' | 'medium' | 'large' | null; free_delivery: boolean; is_hidden: boolean; is_featured: boolean; is_new: boolean; return_time_value: number | null
   import_china: boolean; weight_kg: number | null; length_cm: number | null; width_cm: number | null; height_cm: number | null
   video: string | null; view360: string | null; same_day_delivery: boolean; specification_images: string[] | null; slug?: string | null
+  /** older extra photos the shop shows after the main one; folded into the photo list here */
+  variant_images?: ({ imageUrl?: string } | string)[] | null
 }
 const EMPTY: ProductData = {
   name: '', brand: '', model: '', sku: '', category_id: null, price: 0, original_price: null, stock_quantity: 1, description: '', specifications: {}, image: null, gallery: [],
@@ -41,7 +43,13 @@ const videoKind = (u: string) => (/youtu\.?be/i.test(u) ? 'YouTube' : /vimeo\.co
 
 export function ProductForm({ id, initial, variants = 0 }: { id?: number; initial?: Partial<ProductData>; variants?: number }) {
   const router = useRouter()
-  const start = useMemo<ProductData>(() => ({ ...EMPTY, ...initial, specifications: initial?.specifications || {}, gallery: initial?.gallery || [], specification_images: initial?.specification_images || [], same_day_delivery: !!initial?.same_day_delivery }), [initial])
+  const start = useMemo<ProductData>(() => {
+    // every photo the shop shows, in the shop's order: main, older extra photos, gallery (no repeats)
+    const extra = (initial?.variant_images || []).map((v) => (typeof v === 'string' ? v : v?.imageUrl || '')).filter((u) => u.startsWith('https://'))
+    const all = [...new Set([initial?.image, ...extra, ...(initial?.gallery || [])].filter((u): u is string => !!u))].slice(0, 21)
+    return { ...EMPTY, ...initial, image: all[0] || null, gallery: all.slice(1), variant_images: undefined, specifications: initial?.specifications || {}, specification_images: initial?.specification_images || [], same_day_delivery: !!initial?.same_day_delivery }
+  }, [initial])
+  const hadExtraPhotos = (initial?.variant_images || []).length > 0
   const [p, setP] = useState<ProductData>(start)
   const [specs, setSpecs] = useState<[string, string][]>(Object.entries(start.specifications || {}))
   const [saved, setSaved] = useState(() => JSON.stringify({ p: start, specs: Object.entries(start.specifications || {}) }))
@@ -95,10 +103,12 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
   // ---- save / duplicate
   const payload = () => {
     const specifications = Object.fromEntries(specs.filter(([k, v]) => k.trim() && v.trim()).map(([k, v]) => [k.trim(), v.trim()]))
-    const { slug, ...rest } = p
+    const { slug, variant_images: _vi, ...rest } = p
+    void _vi
     return {
       ...rest, specifications, brand: p.brand || null, model: p.model || null, sku: p.sku || null, description: p.description || null, original_price: p.original_price || null,
       video: p.video?.trim() || null, view360: p.view360?.trim() || null, ...(id && slug ? { slug } : {}),
+      ...(hadExtraPhotos ? { variant_images: [] } : {}), // now part of the gallery above
     }
   }
   const save = async (e: React.FormEvent) => {
