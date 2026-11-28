@@ -13,7 +13,7 @@ import { GlobalSearch } from '@/components/global-search'
 import { ownerOnlyPage, roleLabel, type AdminRole } from '@/lib/roles'
 import {
   BarChart3, Boxes, Plane, ExternalLink, FileText, FolderKanban, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
-  Package, ShieldCheck, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
+  MessageSquare, Package, ShieldCheck, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
 } from 'lucide-react'
 
 // `also`: other paths that light up the same menu entry (sections with tabs)
@@ -21,6 +21,7 @@ const NAV: { group: string; items: { href: string; label: string; icon: React.El
   { group: '', items: [{ href: '/', label: 'Overview', icon: LayoutDashboard }] },
   { group: 'Sales', items: [
     { href: '/orders', label: 'Orders', icon: Package },
+    { href: '/inbox', label: 'WhatsApp inbox', icon: MessageSquare },
     { href: '/offers', label: 'Price offers', icon: HandCoins },
     { href: '/coupons', label: 'Coupons', icon: TicketPercent },
     { href: '/reports', label: 'Money reports', icon: BarChart3 },
@@ -62,6 +63,15 @@ export function AdminShell({ name, email, role, children }: { name: string; emai
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const lastActive = useRef(0)
+  const [unread, setUnread] = useState(0)
+
+  // unread WhatsApp messages for the menu badge (every minute while the tab is visible)
+  useEffect(() => {
+    const load = () => { if (document.visibilityState === 'visible') fetch('/api/inbox?count=1', { credentials: 'same-origin', cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setUnread(Number(d.unread) || 0) }).catch(() => null) }
+    load()
+    const t = setInterval(load, 60_000)
+    return () => clearInterval(t)
+  }, [pathname])
 
   const signOut = useCallback(async (reason?: string) => {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => null)
@@ -110,7 +120,8 @@ export function AdminShell({ name, email, role, children }: { name: string; emai
               {g.items.map(({ href, label, icon: Icon }) => (
                 <li key={href}>
                   <Link href={href} aria-current={active(href) ? 'page' : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${active(href) ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}>
-                    <Icon className={`h-[18px] w-[18px] ${active(href) ? 'text-orange-400' : 'text-slate-400'}`} />{label}
+                    <Icon className={`h-[18px] w-[18px] ${active(href) ? 'text-orange-400' : 'text-slate-400'}`} /><span className="flex-1">{label}</span>
+                    {href === '/inbox' && unread > 0 && <span className="rounded-full bg-emerald-500 px-1.5 text-[11px] font-bold text-white" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
                   </Link>
                 </li>
               ))}
