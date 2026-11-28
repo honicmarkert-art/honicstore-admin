@@ -3,6 +3,7 @@ import { esc, paragraph } from '@/lib/email-layout'
 import { sendMarketingEmail } from '@/lib/user-email-service'
 import { createCampaign, loadCampaign, runBatch, type Recipient } from '@/lib/campaigns'
 import { z } from '@/lib/zod'
+import { runOfferBatch } from '@/lib/offer-campaign'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -81,6 +82,11 @@ export const POST = withAdmin(async ({ request, db, user, audit }) => {
     if (campaign.status === 'done') return adminJson({ campaignId: campaign.id, done: true, total: campaign.total, sent: campaign.sent, failed: campaign.failed, skipped: campaign.skipped, remaining: 0 })
   }
   if (!campaign) return adminError('Could not start the campaign', 500)
+  if (campaign.payload.design === 'offer') { // designed offer email (started from /api/marketing/offer)
+    const p = await runOfferBatch(db, campaign)
+    if (p.done) await audit('EMAIL_CAMPAIGN_DONE', { resourceType: 'campaign', resourceId: campaign.id, sent: p.sent, failed: p.failed, skipped: p.skipped })
+    return adminJson(p)
+  }
 
   const email = build(Message.parse(campaign.payload))
   const progress = await runBatch(db, campaign, await audience(), async (r) => {

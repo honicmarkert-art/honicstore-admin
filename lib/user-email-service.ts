@@ -480,6 +480,24 @@ export async function sendMarketingEmail(userEmail: string, m: { subject: string
   })
 }
 
+/**
+ * Designed offer email (lib/offer-email.ts). Subscribers get it only with marketing consent and with a
+ * one-click unsubscribe. A team test (preview: true) skips the consent check and says it is a test.
+ */
+export async function sendOfferEmail(userEmail: string, build: (footnote: { html: string; text: string }) => { subject: string; html: string; text: string }, opts: { preview?: boolean } = {}): Promise<Result> {
+  try {
+    if (!validateEmail(userEmail)) return { success: false, error: 'Invalid email address' }
+    if (!opts.preview && !(await mayEmail(userEmail, 'marketing'))) return { success: true, skipped: true }
+    const extras = opts.preview ? null : optionalEmailExtras(userEmail, 'marketing')
+    const foot = extras ? { html: extras.footnote, text: extras.text } : { html: 'This is a <strong>test</strong> sent from the Honic admin. Subscribers see an Unsubscribe link here.', text: 'Test sent from the Honic admin.' }
+    const m = build(foot)
+    return await sendEmail({ to: userEmail, subject: opts.preview ? `[Test] ${m.subject}` : m.subject, html: m.html, text: m.text, from: from('Honic Offers'), replyTo: SUPPORT, headers: extras?.headers })
+  } catch (error) {
+    logger.error('Offer email failed', error)
+    return { success: false, error: error instanceof Error ? error.message : 'Email failed' }
+  }
+}
+
 // ============================================================ team notices
 
 export function getAdminNoticeEmails(): string[] {

@@ -2,7 +2,8 @@
 
 /** Newsletter: audience (double opt-in), campaign composer (count / test / send), latest sent emails. */
 import { useState } from 'react'
-import { MailCheck, MailQuestion, MailX, Send, Users } from 'lucide-react'
+import Link from 'next/link'
+import { MailCheck, MailQuestion, MailX, Send, Sparkles, Users } from 'lucide-react'
 import { Badge, Btn, Card, Empty, Field, Notice, PageHeader, Stat, Table, input, send, td, when, useAdmin } from '@/components/kit'
 import { CampaignHistory, ProgressBar, runCampaign, type CampaignRow, type Progress } from '@/components/campaigns'
 
@@ -44,7 +45,9 @@ export default function EmailPage() {
 
   return (
     <>
-      <PageHeader title="Email newsletter" text="Only people who subscribed and confirmed by email get offers. Every email has a one-click unsubscribe. Order emails are sent automatically and are not affected." />
+      <PageHeader title="Email newsletter" text="Only people who subscribed and confirmed by email get offers. Every email has a one-click unsubscribe. Order emails are sent automatically and are not affected.">
+        <Link href="/email/offer" className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-orange-600"><Sparkles className="h-4 w-4" /> Design an offer email</Link>
+      </PageHeader>
       {error && <div className="mb-4"><Notice tone="error">{error}</Notice></div>}
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Confirmed" tone="emerald" icon={<MailCheck className="h-5 w-5" />} value={data?.audience.confirmed ?? '—'} hint="Will receive campaigns" />
