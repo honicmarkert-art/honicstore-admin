@@ -22,15 +22,16 @@ function storageObject(url: string): { bucket: string; path: string } | null {
 }
 
 async function stillUsed(db: SupabaseClient, url: string): Promise<boolean> {
+  // fetch one matching row (count-only requests come back empty for JSON columns)
   const checks = await Promise.all([
-    db.from('products').select('id', { count: 'exact', head: true }).eq('image', url),
-    db.from('products').select('id', { count: 'exact', head: true }).contains('gallery', [url]),
-    db.from('products').select('id', { count: 'exact', head: true }).contains('specification_images', [url]),
-    db.from('products').select('id', { count: 'exact', head: true }).contains('variant_images', [{ imageUrl: url }]),
-    db.from('product_variants').select('id', { count: 'exact', head: true }).eq('image', url),
+    db.from('products').select('id').eq('image', url).limit(1),
+    db.from('products').select('id').contains('gallery', [url]).limit(1),
+    db.from('products').select('id').filter('specification_images', 'cs', JSON.stringify([url])).limit(1),
+    db.from('products').select('id').filter('variant_images', 'cs', JSON.stringify([{ imageUrl: url }])).limit(1),
+    db.from('product_variants').select('id').eq('image', url).limit(1),
   ])
   // if a check fails, treat the picture as used (keep it)
-  return checks.some((c) => c.error || (c.count || 0) > 0)
+  return checks.some((c) => c.error || !Array.isArray(c.data) || c.data.length > 0)
 }
 
 /** Call AFTER the product was saved, with every picture link it had before and has now. */
