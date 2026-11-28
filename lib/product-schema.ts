@@ -29,6 +29,16 @@ export const ProductInput = z.object({
   length_cm: z.number().positive().max(10_000).optional().nullable(),
   width_cm: z.number().positive().max(10_000).optional().nullable(),
   height_cm: z.number().positive().max(10_000).optional().nullable(),
+  /** product video: YouTube / Vimeo link or a direct .mp4 (https) */
+  video: url.optional().nullable(),
+  /** 360° viewer link (https) */
+  view360: url.optional().nullable(),
+  /** same-day delivery in Dar es Salaam */
+  same_day_delivery: z.boolean().optional(),
+  /** pictures of the spec sheet / datasheet, shown under Specifications */
+  specification_images: z.array(url).max(20).optional().nullable(),
+  /** web address part after the id: /products/<id>-<slug> */
+  slug: z.string().trim().min(3).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use small letters, numbers and dashes').optional(),
 })
 export type ProductInputT = z.infer<typeof ProductInput>
 

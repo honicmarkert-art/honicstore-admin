@@ -13,7 +13,7 @@ const pid = (s: string) => (/^\d+$/.test(s) ? Number(s) : null)
 export const GET = withAdmin<P>(async ({ db, params }) => {
   const id = pid(params.id)
   if (!id) return adminError('Product not found', 404)
-  const { data } = await db.from('products').select('id, name, brand, model, sku, category_id, price, original_price, stock_quantity, in_stock, description, specifications, image, gallery, shipping_size, free_delivery, is_hidden, is_featured, is_new, return_time_value, import_china, weight_kg, length_cm, width_cm, height_cm, supplier_id, slug, sold_count, views, created_at, updated_at').eq('id', id).maybeSingle()
+  const { data } = await db.from('products').select('id, name, brand, model, sku, category_id, price, original_price, stock_quantity, in_stock, description, specifications, image, gallery, shipping_size, free_delivery, is_hidden, is_featured, is_new, return_time_value, import_china, weight_kg, length_cm, width_cm, height_cm, video, view360, same_day_delivery, specification_images, supplier_id, slug, sold_count, views, created_at, updated_at').eq('id', id).maybeSingle()
   if (!data) return adminError('Product not found', 404)
   const { count: variants } = await db.from('product_variants').select('id', { count: 'exact', head: true }).eq('product_id', id)
   return adminJson({ product: { ...data, isHonic: !data.supplier_id || honicSellerIds().includes(data.supplier_id) }, variants: variants || 0 })
@@ -31,12 +31,18 @@ export const PATCH = withAdmin<P>(async ({ db, params, request, audit }) => {
   if (options) delete patch.stock_quantity
   else if (typeof b!.stock_quantity === 'number') patch.in_stock = b!.stock_quantity > 0
   if (b!.category_id) patch.category = (await db.from('categories').select('name').eq('id', b!.category_id).maybeSingle()).data?.name || null
+  if (b!.slug) { // web address must stay unique
+    const { data: taken } = await db.from('products').select('id').eq('slug', b!.slug).neq('id', id).limit(1).maybeSingle()
+    if (taken) return adminError('Another product already uses this web address. Change it a little.', 409)
+  }
+  const before = b!.slug ? (await db.from('products').select('slug').eq('id', id).maybeSingle()).data?.slug : null
   const { data, error } = await db.from('products').update(patch).eq('id', id).select('id, slug').maybeSingle()
   if (error || !data) return adminError('Could not save the product', 500)
   await audit('PRODUCT_UPDATED', { resourceType: 'product', resourceId: id, fields: Object.keys(b!) })
   revalidateShop('/products'); revalidateShop(`/products/${data.slug || id}`); revalidateShop(`/products/${id}`); revalidateShop('/')
   revalidateShop('/buy-from-china'); revalidateShop(`/buy-from-china/${id}`)
-  return adminJson({ ok: true })
+  if (before && before !== data.slug) revalidateShop(`/products/${before}`)
+  return adminJson({ ok: true, slug: data.slug })
 })
 
 /** DELETE /api/products/[id] -> hide from the shop (kept for order history). */
