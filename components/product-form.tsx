@@ -31,6 +31,9 @@ const EMPTY: ProductData = {
   shipping_size: null, free_delivery: false, is_hidden: false, is_featured: false, is_new: true, return_time_value: 7, import_china: false, weight_kg: null, length_cm: null, width_cm: null, height_cm: null,
   video: null, view360: null, same_day_delivery: false, specification_images: [],
 }
+/** pictures per product (each is shrunk to WebP ~100-250 KB on upload; removed ones are deleted on save) */
+const MAX_PHOTOS = 10
+const MAX_SPEC_PICS = 6
 const SHOP_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://honiccompanystore.com').replace(/\/$/, '')
 const SPEC_SUGGESTIONS = ['Voltage', 'Power', 'Size', 'Weight', 'Material', 'Colour', 'Capacity', 'Warranty', 'Model', 'Package includes']
 const SECTIONS = [['basics', 'Basics'], ['media', 'Photos & video'], ['description', 'Description'], ['specs', 'Specifications'], ['delivery', 'Delivery'], ['china', 'China import'], ['web', 'Web address']] as const
@@ -80,14 +83,19 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
   const setPhotos = (list: string[]) => setP((x) => ({ ...x, image: list[0] || null, gallery: list.slice(1) }))
   const movePhoto = (i: number, d: -1 | 1) => { const l = [...photos]; const j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; setPhotos(l) }
   const upload = async (files: FileList | File[] | null, to: 'photos' | 'specs') => {
-    const list = Array.from(files || []).filter((f) => /^image\/(jpeg|png|webp|gif)$/.test(f.type)).slice(0, 10)
+    const have = to === 'photos' ? photos.length : (p.specification_images || []).length
+    const room = (to === 'photos' ? MAX_PHOTOS : MAX_SPEC_PICS) - have
+    const picked = Array.from(files || []).filter((f) => /^image\/(jpeg|png|webp|gif)$/.test(f.type))
+    if (room <= 0) { setMsg({ tone: 'error', text: to === 'photos' ? `A product can have ${MAX_PHOTOS} photos. Remove one to add another.` : `Up to ${MAX_SPEC_PICS} spec pictures.` }); return }
+    const list = picked.slice(0, room) // only upload what fits: nothing is stored for nothing
     if (!list.length) return
     setBusy(to); setMsg(null)
     try {
       const urls: string[] = []
       for (const f of list) urls.push(await uploadImage(f, 'products'))
-      if (to === 'photos') setPhotos([...photos, ...urls].slice(0, 21))
-      else set('specification_images', [...(p.specification_images || []), ...urls].slice(0, 20))
+      if (to === 'photos') setPhotos([...photos, ...urls])
+      else set('specification_images', [...(p.specification_images || []), ...urls])
+      if (picked.length > list.length) setMsg({ tone: 'error', text: `Only ${list.length} added: the limit is ${to === 'photos' ? MAX_PHOTOS : MAX_SPEC_PICS}.` })
     } catch (e) { setMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Upload failed' }) } finally { setBusy(null) }
   }
 
@@ -174,7 +182,7 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
             </div>
           </Card></section>
 
-          <section id="pf-media" className="scroll-mt-24"><Card title="Photos & video" action={<span className="text-xs text-slate-500">{photos.length}/21 · first photo is the main one</span>}>
+          <section id="pf-media" className="scroll-mt-24"><Card title="Photos & video" action={<span className="text-xs text-slate-500">{photos.length}/{MAX_PHOTOS} · first photo is the main one · resized automatically</span>}>
             <div
               onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
               onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files, 'photos') }}
@@ -193,7 +201,7 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
                   </div>
                 </div>
               ))}
-              {photos.length < 21 && (
+              {photos.length < MAX_PHOTOS && (
                 <label className="grid min-h-[120px] cursor-pointer place-items-center rounded-xl border-2 border-dashed border-slate-300 text-slate-500 hover:border-orange-400 hover:text-orange-600">
                   {busy === 'photos' ? <Loader2 className="h-6 w-6 animate-spin" /> : <span className="flex flex-col items-center gap-1 px-2 text-center text-xs font-semibold"><ImagePlus className="h-6 w-6" /> Add photos<span className="font-normal text-slate-400">or drop them here</span></span>}
                   <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={(e) => { upload(e.target.files, 'photos'); e.target.value = '' }} />
@@ -239,7 +247,7 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
               ))}
             </div>
             <div className="mt-5 border-t border-slate-100 pt-4">
-              <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><FileImage className="h-4 w-4 text-slate-500" /> Spec sheet / datasheet pictures <span className="font-normal text-slate-500">({(p.specification_images || []).length}/20)</span></p>
+              <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><FileImage className="h-4 w-4 text-slate-500" /> Spec sheet / datasheet pictures <span className="font-normal text-slate-500">({(p.specification_images || []).length}/{MAX_SPEC_PICS})</span></p>
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
                 {(p.specification_images || []).map((u, i) => (
                   <div key={u + i} className="relative aspect-square overflow-hidden rounded-lg border border-slate-200 bg-white">
@@ -247,10 +255,10 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
                     <button type="button" aria-label="Remove picture" onClick={() => set('specification_images', (p.specification_images || []).filter((_, j) => j !== i))} className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-md bg-white/95 text-red-600 shadow"><X className="h-3.5 w-3.5" /></button>
                   </div>
                 ))}
-                <label className="grid aspect-square cursor-pointer place-items-center rounded-lg border-2 border-dashed border-slate-300 text-slate-500 hover:border-orange-400 hover:text-orange-600">
+                {(p.specification_images || []).length < MAX_SPEC_PICS && <label className="grid aspect-square cursor-pointer place-items-center rounded-lg border-2 border-dashed border-slate-300 text-slate-500 hover:border-orange-400 hover:text-orange-600">
                   {busy === 'specs' ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
                   <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={(e) => { upload(e.target.files, 'specs'); e.target.value = '' }} />
-                </label>
+                </label>}
               </div>
             </div>
           </Card></section>

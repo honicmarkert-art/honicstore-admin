@@ -2,6 +2,7 @@ import { honicSellerIds } from '@/lib/honic'
 import { revalidateShop } from '@/lib/shop'
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
 import { ProductInput } from '@/lib/product-schema'
+import { deleteUnusedPictures, productPictures } from '@/lib/storage-cleanup'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -35,10 +36,13 @@ export const PATCH = withAdmin<P>(async ({ db, params, request, audit }) => {
     const { data: taken } = await db.from('products').select('id').eq('slug', b!.slug).neq('id', id).limit(1).maybeSingle()
     if (taken) return adminError('Another product already uses this web address. Change it a little.', 409)
   }
-  const before = b!.slug ? (await db.from('products').select('slug').eq('id', id).maybeSingle()).data?.slug : null
-  const { data, error } = await db.from('products').update(patch).eq('id', id).select('id, slug').maybeSingle()
+  const { data: old } = await db.from('products').select('slug, image, gallery, specification_images, variant_images').eq('id', id).maybeSingle()
+  const before = b!.slug ? old?.slug : null
+  const { data, error } = await db.from('products').update(patch).eq('id', id).select('id, slug, image, gallery, specification_images, variant_images').maybeSingle()
   if (error || !data) return adminError('Could not save the product', 500)
-  await audit('PRODUCT_UPDATED', { resourceType: 'product', resourceId: id, fields: Object.keys(b!) })
+  // pictures taken off this product: delete the files nobody else uses (frees storage)
+  const freed = await deleteUnusedPictures(db, productPictures(old), productPictures(data)).catch(() => 0)
+  await audit('PRODUCT_UPDATED', { resourceType: 'product', resourceId: id, fields: Object.keys(b!), ...(freed ? { picturesDeleted: freed } : {}) })
   revalidateShop('/products'); revalidateShop(`/products/${data.slug || id}`); revalidateShop(`/products/${id}`); revalidateShop('/')
   revalidateShop('/buy-from-china'); revalidateShop(`/buy-from-china/${id}`)
   if (before && before !== data.slug) revalidateShop(`/products/${before}`)
