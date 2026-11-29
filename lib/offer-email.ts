@@ -81,7 +81,7 @@ const tile = (icon: string, top: string, sub: string) => `<td width="33%" align=
   <div style="font:12px ${FONT};color:${MUTED};margin-top:2px">${sub}</div></td>`
 const TILES: Record<Offer['tiles'], string> = {
   shop: tile('📱', 'Lipa kwa simu', 'M-Pesa · Airtel · Mixx · HaloPesa') + tile('🚚', 'Tunafikisha', 'Mikoa yote Tanzania') + tile('💬', 'Msaada', 'WhatsApp na email'),
-  china: tile('✈️', 'Ndege · Air', '7–14 days · from $15/kg') + tile('🚢', 'Meli · Sea', '45–60 days · from $450/CBM') + tile('📱', 'Lipa kwa simu', 'M-Pesa · Airtel · Mixx · HaloPesa'),
+  china: tile('✈️', 'Ndege · Air', '3–13 days · from $15/kg') + tile('🚢', 'Meli · Sea', '45–60 days · from $450/CBM') + tile('📱', 'Lipa kwa simu', 'M-Pesa · Airtel · Mixx · HaloPesa'),
   none: '',
 }
 
