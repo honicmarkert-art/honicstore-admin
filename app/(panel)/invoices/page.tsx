@@ -17,6 +17,7 @@ import { InvoiceWebsiteField, WWW_STORE_WEBSITE, invoiceWebsiteHost } from "@/co
 import { readSessionCache, writeSessionCache } from "@/lib/session-read-cache"
 import { useTheme } from "@/hooks/use-theme"
 import { useToast } from "@/hooks/use-toast"
+import { readSheet } from "@/lib/sheet-import"
 
 type InvoiceItem = {
   id: string
@@ -1185,6 +1186,31 @@ export default function AdminInvoicesPage({
       ...prev,
       { id: `${Date.now()}-${prev.length}`, description: "", quantity: 1, unitPrice: 0 },
     ])
+  }
+
+  // Excel / CSV -> invoice lines (read in the browser). Blank starter lines are replaced; otherwise lines are added.
+  const importSheet = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const { lines, skipped, columns } = await readSheet(file)
+      if (!lines.length) {
+        toast({ title: "Nothing to import", description: `No item rows found (${columns}).`, variant: "destructive" })
+        return
+      }
+      const stamp = Date.now()
+      const imported = lines.map((l, i) => ({ id: `${stamp}-x${i}`, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice }))
+      setItems((prev) => {
+        const real = prev.filter((it) => it.description.trim() || it.unitPrice > 0)
+        return [...real, ...imported]
+      })
+      const noPrice = lines.filter((l) => !l.unitPrice).length
+      toast({
+        title: `Imported ${lines.length} line${lines.length === 1 ? "" : "s"}`,
+        description: `${columns}.${skipped ? ` Skipped ${skipped} total/empty row${skipped === 1 ? "" : "s"}.` : ""}${noPrice ? ` ${noPrice} without a price: check them.` : ""}`,
+      })
+    } catch (e) {
+      toast({ title: "Import failed", description: e instanceof Error ? e.message : "Could not read the file.", variant: "destructive" })
+    }
   }
 
   const removeItem = (id: string) => {
@@ -2872,9 +2898,15 @@ export default function AdminInvoicesPage({
                   </table>
                 </div>
                 {!isPreviewOnly ? (
-                  <button type="button" className="sheet-only-screen mt-2 text-xs font-semibold text-[#184a96]" onClick={addItem}>
-                    Add line
-                  </button>
+                  <div className="sheet-only-screen mt-2 flex flex-wrap items-center gap-4">
+                    <button type="button" className="text-xs font-semibold text-[#184a96]" onClick={addItem}>
+                      Add line
+                    </button>
+                    <label className="cursor-pointer text-xs font-semibold text-emerald-700 hover:underline" title="Columns: description, quantity, unit price (or total)">
+                      Import from Excel (.xlsx / .csv)
+                      <input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden onChange={(e) => { void importSheet(e.target.files?.[0]); e.target.value = "" }} />
+                    </label>
+                  </div>
                 ) : null}
                 </div>
               ) : null}
