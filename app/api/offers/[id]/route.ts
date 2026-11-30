@@ -30,7 +30,8 @@ export const POST = withAdmin<{ id: string }>(async ({ request, params, user, db
   const { data: product } = await supabase.from('products').select('id, slug, supplier_id, user_id').eq('id', offer.product_id).maybeSingle()
   const productPath = product?.slug ? `${offer.product_id}-${product.slug}` : String(offer.product_id) // the shop reads the leading number
   const productUrl = `${site}/products/${productPath}`
-  const waTo = (text: string) => `https://wa.me/${offer.phone}?text=${encodeURIComponent(text)}`
+  // no phone on the offer (shoppers send it from their own WhatsApp): open WhatsApp to pick their chat (ref in the text)
+  const waTo = (text: string) => `https://wa.me/${offer.phone || ''}?text=${encodeURIComponent(offer.phone ? text : `[${offer.ref}] ${text}`)}`
   const now = new Date()
 
   if (action === 'decline') {
@@ -81,7 +82,7 @@ export const POST = withAdmin<{ id: string }>(async ({ request, params, user, db
   // send it automatically through the WhatsApp API when set up: free text inside the 24 h window
   // (the customer just wrote to us about this offer), otherwise the approved offer template
   let sentByApi = false
-  if (whatsappEnabled()) {
+  if (whatsappEnabled() && offer.phone) {
     const viaText = await sendTextIfWindowOpen(offer.phone, text, { kind: 'offer_reply', ref: offer.ref })
     sentByApi = viaText.ok
     if (!sentByApi) {

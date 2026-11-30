@@ -8,7 +8,7 @@ import { Badge, Btn, Card, Empty, PageHeader, Tabs, input, send, tsh, ago, useAd
 
 type Offer = {
   id: string; ref: string; product_id: number; product_name: string; list_price: number; offer_price: number; quantity: number
-  name: string | null; phone: string; region: string | null; note: string | null; status: 'new' | 'accepted' | 'countered' | 'declined'
+  name: string | null; phone: string | null; region: string | null; note: string | null; status: 'new' | 'accepted' | 'countered' | 'declined'
   agreed_price: number | null; coupon_code: string | null; created_at: string
 }
 type R = { code?: string; whatsapp?: string; error?: string; sentByApi?: boolean }
@@ -59,7 +59,7 @@ export default function OffersPage() {
                         <div><dt className="text-xs text-slate-500">Quantity</dt><dd className="font-bold">{o.quantity}</dd></div>
                         <div><dt className="text-xs text-slate-500">Shop price</dt><dd className="font-bold tabular-nums">{tsh(o.list_price)}</dd></div>
                         <div><dt className="text-xs text-slate-500">Offer</dt><dd className="font-bold tabular-nums text-orange-700">{tsh(o.offer_price)} <span className="text-xs">(−{off}%)</span></dd></div>
-                        <div><dt className="text-xs text-slate-500">Customer</dt><dd><a href={`https://wa.me/${o.phone}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-emerald-700 hover:underline">{o.name || 'Customer'}</a></dd></div>
+                        <div><dt className="text-xs text-slate-500">Customer</dt><dd>{o.phone ? <a href={`https://wa.me/${o.phone}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-emerald-700 hover:underline">{o.name || 'Customer'}</a> : <span className="font-semibold" title="Sent from their WhatsApp: find the chat with this ref">{o.name || 'Customer'} <span className="text-xs font-normal text-slate-500">(WhatsApp chat)</span></span>}</dd></div>
                       </dl>
                       {o.note && <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">“{o.note}”</p>}
                       {o.coupon_code && <p className="mt-3 text-sm">Code <span className="font-mono font-bold">{o.coupon_code}</span>{o.agreed_price ? ` · agreed ${tsh(o.agreed_price)} each` : ''}</p>}
