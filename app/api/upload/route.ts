@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 /**
- * POST /api/upload (multipart: file, folder=products|ads|categories) -> { url, kb }
+ * POST /api/upload (multipart: file, folder=products|ads|categories|receipts) -> { url, kb }
  * Images only (JPEG, PNG, WebP, GIF) up to 10 MB, checked by the file's real bytes (not its name).
  * SVG is refused (it can carry scripts). Every picture is turned the right way up, shrunk to fit the
  * folder's size, saved as WebP and stripped of hidden data (camera, GPS location), so a phone photo
@@ -20,13 +20,13 @@ const SIGS: { type: string; ext: string; test: (b: Uint8Array) => boolean }[] = 
 ]
 const MAX_INPUT = 10 * 1024 * 1024
 /** longest side in pixels per folder (product photos are shown at most ~1200 px wide in the shop) */
-const MAX_SIDE: Record<string, number> = { products: 1600, ads: 2000, categories: 800 }
+const MAX_SIDE: Record<string, number> = { products: 1600, ads: 2000, categories: 800, receipts: 1600 }
 
 export const POST = withAdmin(async ({ db, request, audit }) => {
   const form = await request.formData().catch(() => null)
   const file = form?.get('file')
   const folder = String(form?.get('folder') || 'products')
-  if (!['products', 'ads', 'categories'].includes(folder)) return adminError('Unknown folder')
+  if (!['products', 'ads', 'categories', 'receipts'].includes(folder)) return adminError('Unknown folder')
   if (!(file instanceof File)) return adminError('Choose an image')
   if (file.size > MAX_INPUT) return adminError('Image is larger than 10 MB')
   const bytes = new Uint8Array(await file.arrayBuffer())

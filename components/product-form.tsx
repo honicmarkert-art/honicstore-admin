@@ -14,6 +14,7 @@ import {
   Trash2, Truck, Video, X, Zap, Circle,
 } from 'lucide-react'
 import { Btn, Card, Field, Notice, Toggle, input, send, tsh, uploadImage, useAdmin } from '@/components/kit'
+import { useIsOwner } from '@/components/role'
 import { quoteFreight, type FreightSettings } from '@/lib/import-freight'
 
 export type ProductData = {
@@ -23,6 +24,8 @@ export type ProductData = {
   shipping_size: 'small' | 'medium' | 'large' | null; free_delivery: boolean; is_hidden: boolean; is_featured: boolean; is_new: boolean; return_time_value: number | null
   import_china: boolean; weight_kg: number | null; length_cm: number | null; width_cm: number | null; height_cm: number | null
   video: string | null; view360: string | null; same_day_delivery: boolean; specification_images: string[] | null; slug?: string | null
+  /** buying price per piece: owners only (the server leaves it out for staff) */
+  cost_price?: number | null; cost_estimated?: boolean | null
   /** older extra photos the shop shows after the main one; folded into the photo list here */
   variant_images?: ({ imageUrl?: string } | string)[] | null
 }
@@ -46,6 +49,7 @@ const videoKind = (u: string) => (/youtu\.?be/i.test(u) ? 'YouTube' : /vimeo\.co
 
 export function ProductForm({ id, initial, variants = 0 }: { id?: number; initial?: Partial<ProductData>; variants?: number }) {
   const router = useRouter()
+  const owner = useIsOwner()
   const start = useMemo<ProductData>(() => {
     // every photo the shop shows, in the shop's order: main, older extra photos, gallery (no repeats)
     const extra = (initial?.variant_images || []).map((v) => (typeof v === 'string' ? v : v?.imageUrl || '')).filter((u) => u.startsWith('https://'))
@@ -111,11 +115,12 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
   // ---- save / duplicate
   const payload = () => {
     const specifications = Object.fromEntries(specs.filter(([k, v]) => k.trim() && v.trim()).map(([k, v]) => [k.trim(), v.trim()]))
-    const { slug, variant_images: _vi, ...rest } = p
-    void _vi
+    const { slug, variant_images: _vi, cost_estimated: _ce, cost_price, ...rest } = p
+    void _vi; void _ce
     return {
       ...rest, specifications, brand: p.brand || null, model: p.model || null, sku: p.sku || null, description: p.description || null, original_price: p.original_price || null,
       video: p.video?.trim() || null, view360: p.view360?.trim() || null, ...(id && slug ? { slug } : {}),
+      ...(owner ? { cost_price: cost_price ?? null } : {}),
       ...(hadExtraPhotos ? { variant_images: [] } : {}), // now part of the gallery above
     }
   }
@@ -342,6 +347,11 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
             <div className="space-y-4">
               <Field label="Price (TSh)"><input required inputMode="numeric" value={p.price ? p.price.toLocaleString('en-US') : ''} onChange={(e) => set('price', num(e.target.value))} className={`${input} text-lg font-bold tabular-nums`} /></Field>
               <Field label="Old price (TSh, optional)" hint={discount ? `Shows −${discount}% in the shop` : p.original_price && p.original_price <= p.price ? 'Must be higher than the price to show a discount' : 'Leave empty if there is no discount'}><input inputMode="numeric" value={p.original_price ? p.original_price.toLocaleString('en-US') : ''} onChange={(e) => set('original_price', num(e.target.value) || null)} className={`${input} tabular-nums`} /></Field>
+              {owner && (
+                <Field label="Buying price (TSh, owners only)" hint={p.cost_price ? <>Profit per piece <b className={p.price - p.cost_price >= 0 ? 'text-emerald-700' : 'text-red-600'}>{tsh(p.price - p.cost_price)}</b> ({p.price ? Math.round(((p.price - p.cost_price) / p.price) * 100) : 0}%){p.cost_estimated ? ' · estimated from the supplier price: check it' : ''}</> : 'What one piece costs you. Never shown in the shop; used for profit in Shop money.'}>
+                  <input inputMode="numeric" value={p.cost_price ? Math.round(p.cost_price).toLocaleString('en-US') : ''} onChange={(e) => setP((x) => ({ ...x, cost_price: num(e.target.value) || null, cost_estimated: false }))} className={`${input} tabular-nums ${p.cost_estimated ? 'border-amber-300 bg-amber-50' : ''}`} />
+                </Field>
+              )}
               <Field label="Stock" hint={variants > 0 ? `Total of the ${variants} options below. Change stock on each option.` : p.import_china ? 'Ordered from China on demand; keep above 0 to allow orders.' : undefined}><input inputMode="numeric" value={p.stock_quantity} disabled={variants > 0} onChange={(e) => set('stock_quantity', num(e.target.value))} className={`${input} tabular-nums`} /></Field>
             </div>
           </Card>

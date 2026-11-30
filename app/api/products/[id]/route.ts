@@ -11,22 +11,25 @@ type P = { id: string }
 const pid = (s: string) => (/^\d+$/.test(s) ? Number(s) : null)
 
 /** GET /api/products/[id] */
-export const GET = withAdmin<P>(async ({ db, params }) => {
+export const GET = withAdmin<P>(async ({ db, params, profile }) => {
   const id = pid(params.id)
   if (!id) return adminError('Product not found', 404)
-  const { data } = await db.from('products').select('id, name, brand, model, sku, category_id, price, original_price, stock_quantity, in_stock, description, specifications, image, gallery, shipping_size, free_delivery, is_hidden, is_featured, is_new, return_time_value, import_china, weight_kg, length_cm, width_cm, height_cm, video, view360, same_day_delivery, specification_images, variant_images, supplier_id, slug, sold_count, views, created_at, updated_at').eq('id', id).maybeSingle()
+  const { data } = await db.from('products').select('id, name, brand, model, sku, category_id, price, original_price, stock_quantity, in_stock, description, specifications, image, gallery, shipping_size, free_delivery, is_hidden, is_featured, is_new, return_time_value, import_china, weight_kg, length_cm, width_cm, height_cm, video, view360, same_day_delivery, specification_images, variant_images, cost_price, cost_estimated, supplier_id, slug, sold_count, views, created_at, updated_at').eq('id', id).maybeSingle()
   if (!data) return adminError('Product not found', 404)
+  if (profile.role !== 'owner') { delete (data as Record<string, unknown>).cost_price; delete (data as Record<string, unknown>).cost_estimated } // buying prices: owners only
   const { count: variants } = await db.from('product_variants').select('id', { count: 'exact', head: true }).eq('product_id', id)
   return adminJson({ product: { ...data, isHonic: !data.supplier_id || honicSellerIds().includes(data.supplier_id) }, variants: variants || 0 })
 })
 
 /** PATCH /api/products/[id] -> update (partial). */
-export const PATCH = withAdmin<P>(async ({ db, params, request, audit }) => {
+export const PATCH = withAdmin<P>(async ({ db, params, request, audit, profile }) => {
   const id = pid(params.id)
   if (!id) return adminError('Product not found', 404)
   const [b, err] = await readBody(request, ProductInput.partial())
   if (err) return err
   const patch: Record<string, unknown> = { ...b!, updated_at: new Date().toISOString() }
+  if (profile.role !== 'owner') delete patch.cost_price // buying prices: owners only
+  else if (b!.cost_price !== undefined) patch.cost_estimated = false // typed in by an owner: no longer an estimate
   // a product with options shows the total of its options' stock: never overwrite that from here
   const { count: options } = await db.from('product_variants').select('id', { count: 'exact', head: true }).eq('product_id', id)
   if (options) delete patch.stock_quantity

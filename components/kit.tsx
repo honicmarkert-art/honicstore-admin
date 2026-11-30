@@ -58,7 +58,7 @@ export async function send<T = Record<string, unknown>>(url: string, method: 'PO
 }
 
 /** Upload an image -> https URL */
-export async function uploadImage(file: File, folder: 'products' | 'ads' | 'categories') {
+export async function uploadImage(file: File, folder: 'products' | 'ads' | 'categories' | 'receipts') {
   const f = new FormData(); f.append('file', file); f.append('folder', folder)
   const d = await send<{ url: string }>('/api/upload', 'POST', f)
   return d.url

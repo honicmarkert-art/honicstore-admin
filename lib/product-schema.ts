@@ -11,6 +11,8 @@ export const ProductInput = z.object({
   category_id: z.string().uuid().optional().nullable(),
   price: z.number().int().positive('Price must be more than 0').max(1_000_000_000),
   original_price: z.number().int().nonnegative().max(1_000_000_000).optional().nullable(),
+  /** buying price per piece (owners only, never shown in the shop) */
+  cost_price: z.number().nonnegative().max(1_000_000_000).optional().nullable(),
   stock_quantity: z.number().int().min(0).max(1_000_000),
   description: z.string().trim().max(20000).optional().nullable(),
   specifications: z.record(z.string().max(120), z.string().max(500)).optional().nullable(),

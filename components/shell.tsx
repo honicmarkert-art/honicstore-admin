@@ -13,7 +13,7 @@ import { GlobalSearch } from '@/components/global-search'
 import { ownerOnlyPage, roleLabel, type AdminRole } from '@/lib/roles'
 import {
   BarChart3, Boxes, Plane, ExternalLink, FileText, FolderKanban, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
-  MessageSquare, Package, ShieldCheck, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
+  MessageSquare, Package, PiggyBank, Receipt, ShieldCheck, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
 } from 'lucide-react'
 
 // `also`: other paths that light up the same menu entry (sections with tabs)
@@ -24,6 +24,8 @@ const NAV: { group: string; items: { href: string; label: string; icon: React.El
     { href: '/inbox', label: 'WhatsApp inbox', icon: MessageSquare },
     { href: '/offers', label: 'Price offers', icon: HandCoins },
     { href: '/coupons', label: 'Coupons', icon: TicketPercent },
+    { href: '/shop-money', label: 'Shop money', icon: PiggyBank, also: ['/shop-money/stock'] },
+    { href: '/shop-money/expenses', label: 'Shop expenses', icon: Receipt },
     { href: '/reports', label: 'Money reports', icon: BarChart3 },
   ] },
   { group: 'Catalogue', items: [
