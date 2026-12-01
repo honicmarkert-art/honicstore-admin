@@ -29,6 +29,10 @@ export const PATCH = withAdmin<P>(async ({ db, params, request, audit, profile }
   if (err) return err
   const patch: Record<string, unknown> = { ...b!, updated_at: new Date().toISOString() }
   if (profile.role !== 'owner') delete patch.cost_price // buying prices: owners only
+  // no discount = old price equal to the price (the column can't be empty; the shop shows a badge only when it is higher)
+  if ('original_price' in patch && !(Number(patch.original_price) > 0)) {
+    patch.original_price = typeof b!.price === 'number' ? b!.price : (await db.from('products').select('price').eq('id', id).maybeSingle()).data?.price ?? 0
+  }
   else if (b!.cost_price !== undefined) patch.cost_estimated = false // typed in by an owner: no longer an estimate
   // a product with options shows the total of its options' stock: never overwrite that from here
   const { count: options } = await db.from('product_variants').select('id', { count: 'exact', head: true }).eq('product_id', id)

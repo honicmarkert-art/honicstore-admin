@@ -34,6 +34,7 @@ export const POST = withAdmin(async ({ db, request, user, audit, profile }) => {
   const [b, err] = await readBody(request, ProductInput)
   if (err) return err
   if (profile.role !== 'owner') delete b!.cost_price // buying prices: owners only
+  if (!(Number(b!.original_price) > 0)) b!.original_price = b!.price // no discount: old price = price (column can't be empty)
   let category: string | null = null
   if (b!.category_id) category = (await db.from('categories').select('name').eq('id', b!.category_id).maybeSingle()).data?.name || null
   const { data, error } = await db.from('products').insert({
