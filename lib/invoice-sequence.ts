@@ -14,6 +14,10 @@ export function invoiceNumberSeries(documentKind: string | undefined, year: numb
     const prefix = `TR-${year}-`
     return { pattern: new RegExp(`^TR-${year}-(\\d+)$`), prefix, format: (value) => `${prefix}${value}` }
   }
+  if (documentKind === "agreement") {
+    const prefix = `AGR-${year}-`
+    return { pattern: new RegExp(`^AGR-${year}-(\\d+)$`), prefix, format: (value) => `${prefix}${value}` }
+  }
   if (documentKind === "quotation") {
     const prefix = `QT-${year}-`
     return { pattern: new RegExp(`^QT-${year}-(\\d+)$`), prefix, format: (value) => `${prefix}${value}` }

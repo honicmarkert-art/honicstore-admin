@@ -117,7 +117,10 @@ export const POST = withAdmin(async ({ request, user, db, audit }) => {
           documentKind,
           dashboardScope: invoice.dashboardScope,
           invoiceNumber: generatedInvoiceNumber,
-          reportNumber: documentKind === "technical_report" ? generatedInvoiceNumber : body?.reportNumber,
+          reportNumber:
+            documentKind === "technical_report" || documentKind === "agreement"
+              ? generatedInvoiceNumber
+              : body?.reportNumber,
         },
         created_at: now,
         updated_at: now,
@@ -157,7 +160,7 @@ export const GET = withAdmin(async ({ request, db }) => {
     const supabase = db
 
     const nextNumberKind = String(request.nextUrl.searchParams.get("nextNumber") || "").trim()
-    if (["invoice", "quotation", "delivery_note", "technical_report"].includes(nextNumberKind)) {
+    if (["invoice", "quotation", "delivery_note", "technical_report", "agreement"].includes(nextNumberKind)) {
       const clientName = String(request.nextUrl.searchParams.get("clientName") || "")
       const invoiceNumber = await generateNextInvoiceNumber(supabase, nextNumberKind, clientName)
       return NextResponse.json({ success: true, invoiceNumber })
@@ -202,7 +205,8 @@ export const GET = withAdmin(async ({ request, db }) => {
       documentKindParam === "invoice" ||
       documentKindParam === "quotation" ||
       documentKindParam === "delivery_note" ||
-      documentKindParam === "technical_report"
+      documentKindParam === "technical_report" ||
+      documentKindParam === "agreement"
         ? documentKindParam
         : null
 

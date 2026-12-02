@@ -27,6 +27,7 @@ export const DOCUMENT_TABS = [
   { href: '/invoices/packages', label: 'Package invoice' },
   { href: '/delivery-notes', label: 'New delivery note', exact: true },
   { href: '/technical-reports', label: 'New report', exact: true },
+  { href: '/agreements', label: 'New agreement', exact: true },
 ]
 
 export const SETTINGS_TABS = [

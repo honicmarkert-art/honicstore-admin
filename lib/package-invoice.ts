@@ -26,7 +26,7 @@ export function isPackagePayload(payload: unknown): boolean {
     items?: PackageItem[]
   }
   const kind = String(record.documentKind || "invoice")
-  if (kind === "delivery_note" || kind === "technical_report" || kind === "quotation") return false
+  if (kind === "delivery_note" || kind === "technical_report" || kind === "quotation" || kind === "agreement") return false
   if (record.invoiceLayout === "package") return true
   if (String(record.itemsTableTitle || "").toLowerCase().includes("package")) return true
   const items = Array.isArray(record.items) ? record.items : []

@@ -116,12 +116,13 @@ export default function TechnicalReportsPage() {
         </div>
       }
     >
-      <TechnicalReportsStudio />
+      <TechnicalReportsStudio agreementMode={false} />
     </Suspense>
   )
 }
 
-function TechnicalReportsStudio() {
+export function TechnicalReportsStudio({ agreementMode = false }: { agreementMode?: boolean }) {
+  const [isAgreement, setIsAgreement] = useState(agreementMode)
   const { themeClasses } = useTheme()
   const { toast } = useToast()
   const router = useRouter()
@@ -197,6 +198,7 @@ function TechnicalReportsStudio() {
         if (cancelled) return
         const inv = data.invoice as any
         const p = inv?.payload || {}
+        setIsAgreement(p.documentKind === "agreement" || agreementMode)
         setReportNumber(String(inv?.invoice_number || p.reportNumber || p.invoiceNumber || ""))
         setReportTitle(String(p.reportTitle || defaults.reportTitle))
         setDocumentRevision(String(p.documentRevision || defaults.documentRevision))
@@ -354,7 +356,7 @@ function TechnicalReportsStudio() {
   }
 
   const buildPayload = () => ({
-    documentKind: "technical_report",
+    documentKind: isAgreement ? "agreement" : "technical_report",
     dashboardScope: "main",
     invoiceId: savedId || undefined,
     invoiceNumber: reportNumber,
@@ -392,6 +394,7 @@ function TechnicalReportsStudio() {
     signatureImage,
     currency: "TZS",
     totals: { subtotal: 0, taxAmount: 0, grandTotal: 0 },
+    ...(isAgreement ? { linkedInvoiceNumber: machineName.trim() } : {}),
   })
 
   const saveReport = async (silent = false) => {
@@ -517,7 +520,7 @@ function TechnicalReportsStudio() {
             </div>
           </div>
           <div>
-            <div class="doc-type">TECHNICAL REPORT</div>
+            <div class="doc-type">${isAgreement ? "AGREEMENT" : "TECHNICAL REPORT"}</div>
             <div class="url"><a href="${escapeHtml(websiteHref)}">${escapeHtml(websiteDisplay)}</a></div>
           </div>
         </div>
@@ -527,22 +530,28 @@ function TechnicalReportsStudio() {
         </table>
         <table class="equip-table">
           <tr><td class="k">Prepared for</td><td><strong>${escapeHtml(toName || "Client")}</strong>${toAddress.trim() ? `<div style="margin-top:4px;white-space:pre-line;color:#64748b;font-size:10px;">${escapeHtml(toAddress.trim())}</div>` : ""}</td></tr>
-          <tr><td class="k">Inspection system</td><td>${escapeHtml(machineName || "—")}</td></tr>
+          ${
+            isAgreement
+              ? `<tr><td class="k">Supplier</td><td><strong>${escapeHtml(fromName)}</strong><div style="margin-top:4px;white-space:pre-line;color:#64748b;font-size:10px;">${escapeHtml(footerAddress)}</div></td></tr>
+          <tr><td class="k">Related invoice</td><td>${escapeHtml(machineName || "—")}</td></tr>
+          <tr><td class="k">Governing law</td><td>${escapeHtml(application || "United Republic of Tanzania")}</td></tr>`
+              : `<tr><td class="k">Inspection system</td><td>${escapeHtml(machineName || "—")}</td></tr>
           <tr><td class="k">Serial number</td><td>${escapeHtml(serialNumber || "—")}</td></tr>
-          <tr><td class="k">Application</td><td>${escapeHtml(application || "—")}</td></tr>
+          <tr><td class="k">Application</td><td>${escapeHtml(application || "—")}</td></tr>`
+          }
         </table>
         <div class="subject">
-          <div class="k">Subject</div>
-          <div class="v">${escapeHtml(subject || "—")}</div>
+          <div class="k">${isAgreement ? "Agreement title" : "Subject"}</div>
+          <div class="v">${escapeHtml(isAgreement ? reportTitle || subject || "—" : subject || "—")}</div>
         </div>
         <div class="problem">
-          <div class="k">Problem Description</div>
+          <div class="k">${isAgreement ? "Recitals" : "Problem Description"}</div>
           <div class="v">${convertInlineMarkupToHtml(problemDescription || "—")}</div>
         </div>
-        <div class="body-title">${escapeHtml(reportTitle)}</div>
+        <div class="body-title">${escapeHtml(isAgreement ? "Terms of agreement" : reportTitle)}</div>
         ${sectionsHtml}
         <div class="closure">
-          <div class="closure-h">Document closure — attachment &amp; approval</div>
+          <div class="closure-h">${isAgreement ? "Related documents &amp; acceptance" : "Document closure — attachment &amp; approval"}</div>
           <div class="closure-b">${convertInlineMarkupToHtml(closureNote)}</div>
         </div>
         <div class="sign">
@@ -612,23 +621,29 @@ function TechnicalReportsStudio() {
     <div className={cn("space-y-6", themeClasses.mainText)}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Technical Report Studio</h1>
+          <h1 className="text-3xl font-bold tracking-tight">
+            {isAgreement ? "Agreement Studio" : "Technical Report Studio"}
+          </h1>
           <p className={cn("mt-1 text-sm", themeClasses.textNeutralSecondary)}>
-            Formal diagnostic reports for clients. Proforma invoice attaches separately — not repeated in the body.
+            {isAgreement
+              ? "Formal contracts and payment agreements. Linked invoices and schedules are referenced, not duplicated."
+              : "Formal diagnostic reports for clients. Proforma invoice attaches separately — not repeated in the body."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm">
-            <Link href="/technical-reports/list" className="gap-1">
+            <Link href={isAgreement ? "/documents?kind=agreement" : "/technical-reports/list"} className="gap-1">
               <ArrowLeft className="h-3.5 w-3.5" />
-              Saved Reports
+              {isAgreement ? "Saved agreements" : "Saved Reports"}
             </Link>
           </Button>
           {!isPreviewOnly ? (
             <>
-              <Button type="button" size="sm" variant="outline" onClick={loadTspTemplate}>
-                Load TSP X-ray template
-              </Button>
+              {!isAgreement ? (
+                <Button type="button" size="sm" variant="outline" onClick={loadTspTemplate}>
+                  Load TSP X-ray template
+                </Button>
+              ) : null}
               <Button type="button" size="sm" onClick={() => saveReport(false)} disabled={isSaving || isLoading}>
                 {isSaving ? "Saving…" : "Save Report"}
               </Button>
@@ -649,7 +664,7 @@ function TechnicalReportsStudio() {
         {!isPreviewOnly ? (
           <Card className={cn("lg:col-span-5", themeClasses.cardBg, themeClasses.cardBorder)}>
             <CardHeader>
-              <CardTitle className="text-base">Edit report</CardTitle>
+              <CardTitle className="text-base">{isAgreement ? "Edit agreement" : "Edit report"}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -671,7 +686,9 @@ function TechnicalReportsStudio() {
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Report title</label>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                  {isAgreement ? "Agreement title" : "Report title"}
+                </label>
                 <Input value={reportTitle} onChange={(e) => setReportTitle(e.target.value)} />
               </div>
               <div>
@@ -680,7 +697,7 @@ function TechnicalReportsStudio() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Problem description (as reported by TSP)
+                  {isAgreement ? "Recitals (background)" : "Problem description (as reported by TSP)"}
                 </label>
                 <Textarea
                   value={problemDescription}
@@ -690,19 +707,36 @@ function TechnicalReportsStudio() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Inspection system</label>
-                <Input value={machineName} onChange={(e) => setMachineName(e.target.value)} placeholder="e.g. ANDREX SMART 583" />
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                  {isAgreement ? "Related invoice / reference" : "Inspection system"}
+                </label>
+                <Input
+                  value={machineName}
+                  onChange={(e) => setMachineName(e.target.value)}
+                  placeholder={isAgreement ? "e.g. INV-2026-S-HCIR-0006" : "e.g. ANDREX SMART 583"}
+                />
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {isAgreement ? (
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Serial number</label>
-                  <Input value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} />
+                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Governing law</label>
+                  <Input
+                    value={application}
+                    onChange={(e) => setApplication(e.target.value)}
+                    placeholder="United Republic of Tanzania"
+                  />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Application</label>
-                  <Input value={application} onChange={(e) => setApplication(e.target.value)} />
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted-foreground">Serial number</label>
+                    <Input value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted-foreground">Application</label>
+                    <Input value={application} onChange={(e) => setApplication(e.target.value)} />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="space-y-3 rounded-lg border border-border/70 p-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">Company (From)</p>
@@ -860,7 +894,7 @@ function TechnicalReportsStudio() {
                   </div>
                   <div className="text-left sm:text-right">
                     <p className="text-lg font-black tracking-[0.08em]" style={{ color: INV.blue }}>
-                      TECHNICAL REPORT
+                      {isAgreement ? "AGREEMENT" : "TECHNICAL REPORT"}
                     </p>
                     <p className="mt-1 text-[10px] font-semibold text-slate-600">
                       <a href={websiteHref} target="_blank" rel="noopener noreferrer" className="hover:underline">
@@ -890,7 +924,9 @@ function TechnicalReportsStudio() {
                       <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
                         Type
                       </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5">Diagnostic &amp; repair</td>
+                      <td className="border border-slate-300 px-2.5 py-1.5">
+                        {isAgreement ? "Legal agreement" : "Diagnostic &amp; repair"}
+                      </td>
                     </tr>
                   </tbody>
                 </table>
@@ -908,35 +944,64 @@ function TechnicalReportsStudio() {
                         ) : null}
                       </td>
                     </tr>
-                    <tr>
-                      <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                        Inspection system
-                      </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">{machineName || "—"}</td>
-                    </tr>
-                    <tr>
-                      <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                        Serial number
-                      </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5">{serialNumber || "—"}</td>
-                    </tr>
-                    <tr>
-                      <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                        Application
-                      </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5">{application || "—"}</td>
-                    </tr>
+                    {isAgreement ? (
+                      <>
+                        <tr>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
+                            Supplier
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">{fromName}</td>
+                        </tr>
+                        <tr>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
+                            Related invoice
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">{machineName || "—"}</td>
+                        </tr>
+                        <tr>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
+                            Governing law
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5">{application || "United Republic of Tanzania"}</td>
+                        </tr>
+                      </>
+                    ) : (
+                      <>
+                        <tr>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
+                            Inspection system
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">{machineName || "—"}</td>
+                        </tr>
+                        <tr>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
+                            Serial number
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5">{serialNumber || "—"}</td>
+                        </tr>
+                        <tr>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
+                            Application
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5">{application || "—"}</td>
+                        </tr>
+                      </>
+                    )}
                   </tbody>
                 </table>
 
                 <div className="mt-3 border border-slate-300 px-3 py-2.5">
-                  <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">Subject</p>
-                  <p className="mt-1 text-sm font-bold text-slate-900">{subject || "—"}</p>
+                  <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">
+                    {isAgreement ? "Agreement title" : "Subject"}
+                  </p>
+                  <p className="mt-1 text-sm font-bold text-slate-900">
+                    {isAgreement ? reportTitle || subject || "—" : subject || "—"}
+                  </p>
                 </div>
 
                 <div className="mt-2 border border-slate-300 px-3 py-2.5">
                   <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">
-                    Problem Description
+                    {isAgreement ? "Recitals" : "Problem Description"}
                   </p>
                   <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-700">
                     {renderInlineMarkup(problemDescription || "—")}
@@ -947,7 +1012,7 @@ function TechnicalReportsStudio() {
                   className="mt-5 border-b-2 pb-1.5 text-[12px] font-black uppercase tracking-[0.06em] text-slate-900"
                   style={{ borderColor: INV.blue }}
                 >
-                  {reportTitle}
+                  {isAgreement ? "Terms of agreement" : reportTitle}
                 </h2>
 
                 <div className="mt-4 space-y-0">

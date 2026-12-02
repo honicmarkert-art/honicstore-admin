@@ -21,7 +21,9 @@ type Status = 'all' | 'owed' | 'paid' | 'hidden' | 'void'
 
 const KIND_TABS: { id: Kind; label: string }[] = [
   { id: 'all', label: 'All' }, { id: 'invoice', label: 'Invoices' }, { id: 'quotation', label: 'Quotations' },
-  { id: 'delivery_note', label: 'Delivery notes' }, { id: 'technical_report', label: 'Reports' },
+  { id: 'delivery_note', label: 'Delivery notes' },
+  { id: 'technical_report', label: 'Reports' },
+  { id: 'agreement', label: 'Agreements' },
 ]
 
 function moneyBadge(d: Doc) {
