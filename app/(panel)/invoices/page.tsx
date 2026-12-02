@@ -330,6 +330,19 @@ function convertInlineBoldToHtml(text: string): string {
  * Item cell: product name (one line) and an optional description below (specs, model, notes; one per line).
  * Saved together in `description` as "name\nspecs…"; the PDF prints the name in bold with the description under it.
  */
+/** Preview: product name in bold; the details under it in normal weight, indented. */
+function ItemNamePreview({ value }: { value: string }) {
+  const nl = value.indexOf("\n")
+  const name = nl < 0 ? value : value.slice(0, nl)
+  const details = nl < 0 ? "" : value.slice(nl + 1).trim()
+  return (
+    <div>
+      <div className="text-sm font-semibold text-slate-900">{name || "—"}</div>
+      {details ? <div className="mt-1 whitespace-pre-line pl-3.5 text-xs font-normal leading-relaxed text-slate-600">{details}</div> : null}
+    </div>
+  )
+}
+
 function ItemNameAndDescription({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const nl = value.indexOf("\n")
   const name = nl < 0 ? value : value.slice(0, nl)
@@ -350,7 +363,7 @@ function ItemNameAndDescription({ value, onChange }: { value: string; onChange: 
           onChange={(e) => onChange(join(name, e.target.value))}
           placeholder={"Description (optional): one detail per line\n• Brand / model\n• Capacity, size, specification"}
           rows={Math.max(2, details.split("\n").length)}
-          className="sheet-field box-border block w-full min-w-0 resize-y rounded-md border border-dashed border-slate-200 bg-slate-50/60 px-2 py-1 text-xs leading-relaxed text-slate-600 shadow-none outline-none ring-0 placeholder:text-slate-400 focus:border-sky-300 focus:bg-sky-50"
+          className="sheet-field ml-3.5 box-border block w-[calc(100%-0.875rem)] min-w-0 resize-y rounded-md border border-dashed font-normal border-slate-200 bg-slate-50/60 px-2 py-1 text-xs leading-relaxed text-slate-600 shadow-none outline-none ring-0 placeholder:text-slate-400 focus:border-sky-300 focus:bg-sky-50"
         />
       ) : (
         <button type="button" onClick={() => setOpen(true)} className="sheet-only-screen text-[11px] font-semibold text-sky-700 hover:underline">
@@ -409,9 +422,9 @@ function SheetField({
 }
 
 function columnWidthForKey(key: string): string {
-  if (key === "sn") return "9%"
-  if (key === "item") return "43%"
-  if (key === "qty") return "12%"
+  if (key === "sn") return "5%"
+  if (key === "item") return "51%"
+  if (key === "qty") return "8%"
   if (key === "unitPrice") return "18%"
   if (key === "totalPrice" || key === "amount") return "18%"
   if (key === "mark") return "8%"
@@ -1646,7 +1659,7 @@ export default function AdminInvoicesPage({
     const descHtml = (d: string) => {
       const [first, ...rest] = String(d || "").split(/\r?\n/)
       const spec = rest.join("\n").trim()
-      return `<div style="font-weight:600;">${escapeHtml(first.trim() || "—")}</div>${spec ? `<div style="margin-top:3px;font-size:10.5px;line-height:1.5;color:#475569;white-space:pre-line;">${escapeHtml(spec)}</div>` : ""}`
+      return `<div style="font-weight:600;">${escapeHtml(first.trim() || "—")}</div>${spec ? `<div style="margin-top:4px;padding-left:14px;font-size:10.5px;font-weight:400;line-height:1.55;color:#475569;white-space:pre-line;">${escapeHtml(spec)}</div>` : ""}`
     }
     const rows = items
       .map((item, index) => {
@@ -1970,7 +1983,7 @@ export default function AdminInvoicesPage({
             .inv-date { font-size: 13px; color: #111; margin-top: 4px; }
             table { width: 100%; border-collapse: collapse; margin-top: 20px; border: 1px solid #cbd5e1; }
             th { background-color: ${blue} !important; background: ${blue} !important; color: #fff !important; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; padding: 10px 14px; text-align: left; font-weight: 700; border: 1px solid ${blue}; }
-            td { border: 1px solid #e5e7eb; padding: 10px 14px; }
+            td { border: 1px solid #e5e7eb; padding: 10px 14px; vertical-align: top; }
             th.c { text-align: center; }
             th.r { text-align: right; }
             .totals { display: block; margin-top: 0; border-top: 1px solid #e5e7eb; padding-top: 20px; }
@@ -2871,14 +2884,14 @@ export default function AdminInvoicesPage({
                         const stripe = index % 2 === 1
                         return (
                           <tr key={item.id} style={{ background: stripe ? INV.rowStripe : "#fff" }}>
-                            <td className="border border-slate-200 px-2.5 py-2.5 text-center text-xs text-slate-800 sm:px-3.5">
+                            <td className="border border-slate-200 px-1.5 py-2.5 text-center align-top text-xs text-slate-800">
                               {index + 1}
                             </td>
-                            <td className="border border-slate-200 px-2.5 py-2.5 text-sm font-medium text-slate-900 sm:px-3.5">
+                            <td className="border border-slate-200 px-2.5 py-2.5 align-top text-sm text-slate-900 sm:px-3.5">
                               <div className="flex items-start gap-2">
                                 <div className="min-w-0 flex-1">
                                   {isPreviewOnly ? (
-                                    <SheetField editable={false} value={item.description} className="text-sm font-medium text-slate-900" />
+                                    <ItemNamePreview value={item.description} />
                                   ) : (
                                     <ItemNameAndDescription
                                       value={item.description}
@@ -2897,7 +2910,7 @@ export default function AdminInvoicesPage({
                                 ) : null}
                               </div>
                             </td>
-                            <td className="border border-slate-200 px-2.5 py-2.5 text-right text-sm text-slate-700 sm:px-3.5">
+                            <td className="border border-slate-200 px-2.5 py-2.5 align-top text-right text-sm text-slate-700 sm:px-3.5">
                               {isPreviewOnly ? (
                                 item.quantity
                               ) : (
@@ -2909,7 +2922,7 @@ export default function AdminInvoicesPage({
                                 />
                               )}
                             </td>
-                            <td className="border border-slate-200 px-2.5 py-2.5 text-right text-sm tabular-nums text-slate-700 sm:px-3.5">
+                            <td className="border border-slate-200 px-2.5 py-2.5 align-top text-right text-sm tabular-nums text-slate-700 sm:px-3.5">
                               {isPreviewOnly ? (
                                 money(item.unitPrice)
                               ) : (
@@ -2922,7 +2935,7 @@ export default function AdminInvoicesPage({
                                 />
                               )}
                             </td>
-                            <td className="border border-slate-200 px-2.5 py-2.5 text-right text-sm font-semibold tabular-nums text-slate-900 sm:px-3.5">
+                            <td className="border border-slate-200 px-2.5 py-2.5 align-top text-right text-sm font-semibold tabular-nums text-slate-900 sm:px-3.5">
                               {money(rowTotal)}
                             </td>
                             {docLabels.showMarkColumn ? (
