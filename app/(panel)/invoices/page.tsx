@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Plus, Printer, Trash2, Sparkles, FileDown, ImagePlus, RotateCcw, Phone, Mail, MapPin, ChevronDown, ArrowLeft, FolderOpen, Save, FileSpreadsheet } from "lucide-react"
+import { Plus, Printer, Trash2, Sparkles, FileDown, ImagePlus, RotateCcw, Phone, Mail, MapPin, ChevronDown, ArrowLeft } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -250,7 +250,7 @@ const STAMP_STORAGE_KEY = "invoice-company-stamp"
 /** Matches the sample: professional blue headers & bars */
 const INV = {
   blue: "#184a96",
-  rowStripe: "#f6f8fc",
+  rowStripe: "#eff6ff",
   lineGray: "#e5e7eb",
 } as const
 const PROTOTYPE_RED_KEY = "__prototypeRowRed"
@@ -326,6 +326,41 @@ function convertInlineBoldToHtml(text: string): string {
   return escapeHtml(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
 }
 
+/**
+ * Item cell: product name (one line) and an optional description below (specs, model, notes; one per line).
+ * Saved together in `description` as "name\nspecs…"; the PDF prints the name in bold with the description under it.
+ */
+function ItemNameAndDescription({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const nl = value.indexOf("\n")
+  const name = nl < 0 ? value : value.slice(0, nl)
+  const details = nl < 0 ? "" : value.slice(nl + 1)
+  const [open, setOpen] = useState(details.trim().length > 0)
+  const join = (n: string, d: string) => (d.trim() ? `${n.replace(/\n/g, " ")}\n${d}` : n.replace(/\n/g, " "))
+  return (
+    <div className="space-y-1">
+      <input
+        value={name}
+        onChange={(e) => onChange(join(e.target.value, details))}
+        placeholder="Product name"
+        className="sheet-field box-border w-full min-w-0 rounded-sm border-0 bg-transparent p-0 text-sm font-semibold text-slate-900 shadow-none outline-none ring-0 placeholder:text-slate-400 focus:bg-sky-50"
+      />
+      {open || details ? (
+        <textarea
+          value={details}
+          onChange={(e) => onChange(join(name, e.target.value))}
+          placeholder={"Description (optional): one detail per line\n• Brand / model\n• Capacity, size, specification"}
+          rows={Math.max(2, details.split("\n").length)}
+          className="sheet-field box-border block w-full min-w-0 resize-y rounded-md border border-dashed border-slate-200 bg-slate-50/60 px-2 py-1 text-xs leading-relaxed text-slate-600 shadow-none outline-none ring-0 placeholder:text-slate-400 focus:border-sky-300 focus:bg-sky-50"
+        />
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} className="sheet-only-screen text-[11px] font-semibold text-sky-700 hover:underline">
+          + Add description
+        </button>
+      )}
+    </div>
+  )
+}
+
 function SheetField({
   value,
   onChange,
@@ -374,35 +409,13 @@ function SheetField({
 }
 
 function columnWidthForKey(key: string): string {
-  if (key === "sn") return "5%"
-  if (key === "item") return "21%"
-  if (key === "spec") return "30%"
-  if (key === "uom") return "6%"
-  if (key === "qty") return "6%"
-  if (key === "unitPrice") return "16%"
-  if (key === "totalPrice" || key === "amount") return "16%"
+  if (key === "sn") return "9%"
+  if (key === "item") return "43%"
+  if (key === "qty") return "12%"
+  if (key === "unitPrice") return "18%"
+  if (key === "totalPrice" || key === "amount") return "18%"
   if (key === "mark") return "8%"
-  return "14%"
-}
-
-function projectTableCellStyle(colKey: string, rowRed: boolean): string {
-  const base = rowRed ? "color:#b91c1c;" : ""
-  if (colKey === "item") {
-    return `${base}font-weight:700;font-size:11px;line-height:1.4;vertical-align:top;padding:8px 10px;`
-  }
-  if (colKey === "spec") {
-    return `${base}white-space:pre-line;line-height:1.5;font-size:10px;color:#334155;vertical-align:top;padding:8px 10px;`
-  }
-  if (colKey === "unitPrice" || colKey === "totalPrice" || colKey === "amount") {
-    return `${base}vertical-align:top;padding:8px 10px;font-variant-numeric:tabular-nums;`
-  }
-  return `${base}vertical-align:top;padding:8px 8px;`
-}
-
-function projectTableCellClassName(colKey: string, extra?: string): string {
-  if (colKey === "item") return cn("align-top font-semibold leading-snug text-slate-900", extra)
-  if (colKey === "spec") return cn("align-top whitespace-pre-line text-[10px] leading-relaxed text-slate-600", extra)
-  return cn("align-top", extra)
+  return "18%"
 }
 
 function isSerialColumnKey(key: string): boolean {
@@ -1628,17 +1641,42 @@ export default function AdminInvoicesPage({
       if (!saved) return
     }
     const blue = INV.blue
-    const rowStripe = "#f6f8fc"
-    /** first line = item name (bold); further lines = specification bullets */
+    const rowStripe = INV.rowStripe
+    /** first line = product name (bold); the lines under it = its description */
     const descHtml = (d: string) => {
-      const [first, ...rest] = String(d || "—").split(/\r?\n/)
+      const [first, ...rest] = String(d || "").split(/\r?\n/)
       const spec = rest.join("\n").trim()
-      return `<div class="d-title">${escapeHtml(first.trim() || "—")}</div>${spec ? `<div class="d-spec">${escapeHtml(spec)}</div>` : ""}`
+      return `<div style="font-weight:600;">${escapeHtml(first.trim() || "—")}</div>${spec ? `<div style="margin-top:3px;font-size:10.5px;line-height:1.5;color:#475569;white-space:pre-line;">${escapeHtml(spec)}</div>` : ""}`
     }
     const rows = items
       .map((item, index) => {
+        const rowBg =
+          index % 2 === 1
+            ? `background-color:${rowStripe} !important; -webkit-print-color-adjust: exact; print-color-adjust: exact;`
+            : `background-color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact;`
+        if (isDeliveryNote) {
+          const rowTotal = item.quantity * item.unitPrice
+          return `
+          <tr style="${rowBg}">
+            <td style="font-size:12px;text-align:center;color:#111;">${index + 1}</td>
+            <td style="font-size:12px;color:#111;">${descHtml(item.description)}</td>
+            <td style="font-size:12px;text-align:right;color:#111;">${item.quantity}</td>
+            <td style="font-size:12px;text-align:right;color:#111;">${money(item.unitPrice)}</td>
+            <td style="font-size:12px;text-align:right;font-weight:600;color:#111;">${money(rowTotal)}</td>
+            <td style="font-size:12px;text-align:center;color:#111;">${markCellHtml()}</td>
+          </tr>
+        `
+        }
         const rowTotal = item.quantity * item.unitPrice
-        return `<tr class="${index % 2 === 1 ? "z" : ""}"><td class="c n">${index + 1}</td><td>${descHtml(item.description)}</td><td class="r m">${item.quantity}</td><td class="r m">${money(item.unitPrice)}</td><td class="r m b">${money(rowTotal)}</td>${isDeliveryNote ? `<td class="c">${markCellHtml()}</td>` : ""}</tr>`
+        return `
+          <tr style="${rowBg}">
+            <td style="font-size:12px;text-align:center;color:#111;">${index + 1}</td>
+            <td style="font-size:12px;color:#111;">${descHtml(item.description)}</td>
+            <td style="font-size:12px;text-align:right;color:#111;">${item.quantity}</td>
+            <td style="font-size:12px;text-align:right;color:#111;">${money(item.unitPrice)}</td>
+            <td style="font-size:12px;text-align:right;font-weight:600;color:#111;">${money(rowTotal)}</td>
+          </tr>
+        `
       })
       .join("")
 
@@ -1714,14 +1752,13 @@ export default function AdminInvoicesPage({
                 const value = displayProjectTableCell(row, col, rowIndex, currency, section)
                 const klass = col.align === "right" ? "r" : col.align === "center" ? "c" : ""
                 const rowRed = isPrototype && isPrototypeRowHighlighted(row)
-                return `<td class="${klass}" style="${projectTableCellStyle(col.key, rowRed)}">${escapeHtml(value)}</td>`
+                return `<td class="${klass}" style="${rowRed ? "color:#b91c1c;" : ""}">${escapeHtml(value)}</td>`
               })
               .join("")
             return `<tr style="${rowIndex % 2 === 1 ? `background-color:${rowStripe} !important;` : ""}">${cells}</tr>`
           })
           .join("")
-        const subtotalLabel = isDeliveryNote ? "SUBTOTAL" : `GRAND TOTAL (${escapeHtml(currency)})`
-        const subtotalRow = `<tr><td colspan="${Math.max(1, displayCols.length - 1)}" style="text-align:right;font-weight:800;font-size:10px;letter-spacing:0.05em;text-transform:uppercase;padding:10px 12px;">${subtotalLabel}</td><td class="r" style="font-weight:800;font-variant-numeric:tabular-nums;padding:10px 12px;">${money(getSectionSubtotal(section))}</td></tr>`
+        const subtotalRow = `<tr><td colspan="${Math.max(1, displayCols.length - 1)}" style="text-align:right;font-weight:800;">SUBTOTAL</td><td class="r" style="font-weight:800;">${money(getSectionSubtotal(section))}</td></tr>`
         return `
           <div class="extra-block">
             <p class="extra-title">${escapeHtml(section.title)}</p>
@@ -1861,6 +1898,10 @@ export default function AdminInvoicesPage({
           <div class="quote-accept-line" style="min-height:48px;"></div>
         </div>`
       : ""
+    const referenceHtml =
+      docLabels.referenceLabel && referenceNumber.trim()
+        ? `<p class="inv-date" style="margin-top:4px;">${escapeHtml(docLabels.referenceLabel)} ${escapeHtml(referenceNumber.trim())}</p>`
+        : ""
     const backorderedHtml =
       isDeliveryNote && backorderedNote.trim()
         ? `<div class="extra-block" style="margin-top:12px;">
@@ -1875,28 +1916,6 @@ export default function AdminInvoicesPage({
       ? `<p class="items-table-title">${escapeHtml(itemsTableTitle.trim())}</p>`
       : ""
 
-    const plainLabel = (s: string) => String(s || "").replace(/\s*:\s*$/, "")
-    const factsHtml = [
-      `<div class="fact"><span>${escapeHtml(plainLabel(docLabels.numberLabel))}</span><b>${escapeHtml(invoiceNumber || "—")}</b></div>`,
-      docLabels.referenceLabel && referenceNumber.trim()
-        ? `<div class="fact"><span>${escapeHtml(plainLabel(docLabels.referenceLabel))}</span><b>${escapeHtml(referenceNumber.trim())}</b></div>`
-        : "",
-      `<div class="fact"><span>${escapeHtml(plainLabel(docLabels.issueDateLabel))}</span><b>${escapeHtml(formatLongDate(issueDate))}</b></div>`,
-      dueDate ? `<div class="fact"><span>${escapeHtml(plainLabel(docLabels.dueLabel))}</span><b>${escapeHtml(formatLongDate(dueDate))}</b></div>` : "",
-    ].filter(Boolean).join("")
-    const iconSvg = {
-      phone: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
-      mail: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`,
-      pin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>`,
-      web: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
-    }
-    const contactHtml = [
-      footerPhone.trim() ? `<div class="ct">${iconSvg.phone}<span>${escapeHtml(footerPhone)}</span></div>` : "",
-      footerEmail.trim() ? `<div class="ct">${iconSvg.mail}<span>${escapeHtml(footerEmail)}</span></div>` : "",
-      websiteDisplay ? `<div class="ct">${iconSvg.web}<span>${escapeHtml(websiteDisplay)}</span></div>` : "",
-      footerAddress.trim() ? `<div class="ct ct-addr">${iconSvg.pin}<span>${escapeHtml(footerAddress)}</span></div>` : "",
-    ].filter(Boolean).join("")
-
     const buildInvoiceHtml = () => `
       <!doctype html>
       <html>
@@ -1904,205 +1923,329 @@ export default function AdminInvoicesPage({
           <meta charset="utf-8" />
           <title>${escapeHtml(invoiceNumber)}.pdf</title>
           <style>
-            /* Modern document: accent bar, brand + document block, party/facts cards, rounded tables, totals card */
+            /* Required so Chrome/Edge/Safari print blue bars, table header, stripes (not "blank" PDF) */
             html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; color-adjust: exact; }
             * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            :root { --accent: ${blue}; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --soft: #f6f8fc; --tint: ${blue}14; }
-            body { font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif; margin: 0; padding: 16px; color: var(--ink); background: #eef2f7; font-size: 12px; }
-            .page { position: relative; max-width: 820px; margin: 0 auto; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 8px 24px rgba(15,23,42,.08); }
-            .accent-bar { height: 6px; background: linear-gradient(90deg, var(--accent), ${blue}cc 60%, #f59e0b); }
-            .page-inner { padding: 26px 32px 22px; }
-            p { margin: 0; }
-
-            /* header */
-            .hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
-            .brand { display: flex; align-items: center; gap: 14px; max-width: 60%; }
-            .brand img { height: 64px !important; max-width: 120px !important; object-fit: contain; }
-            .co { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
-            .tag { font-size: 9.5px; font-weight: 700; color: var(--accent); letter-spacing: .16em; text-transform: uppercase; margin-top: 3px; }
-            .co-addr { margin-top: 7px; font-size: 10px; line-height: 1.55; color: var(--muted); white-space: pre-line; }
-            .doc { text-align: right; }
-            .doc-kind { display: inline-block; font-size: 26px; font-weight: 800; letter-spacing: .06em; color: var(--accent); line-height: 1; text-transform: uppercase; }
-            .quote-sub { font-size: 9px; font-weight: 700; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; margin-top: 6px; }
-            .doc-no { display: inline-block; margin-top: 10px; padding: 5px 11px; border-radius: 999px; background: var(--tint); color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .02em; }
-
-            /* parties + facts */
-            .parties { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; margin-top: 22px; }
-            .party, .facts { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
-            .party { background: var(--soft); }
-            .lbl { font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
-            .to-name { font-size: 15px; font-weight: 800; margin: 0 0 3px; }
-            .quote-scope { font-size: 11px; color: #475569; margin: 4px 0 2px; line-height: 1.45; }
-            .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; align-content: start; }
-            .fact span { display: block; font-size: 8.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-            .fact b { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 700; color: var(--ink); word-break: break-word; }
-
-            /* tables */
-            .items-table-title, .extra-title { margin: 22px 0 8px; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--ink); }
-            .extra-block { margin-top: 6px; }
-            table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 18px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-            .extra-table { margin-top: 0; table-layout: fixed; }
-            .schedule-table { table-layout: auto; }
-            th { background: var(--accent) !important; color: #fff !important; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; padding: 10px 12px; text-align: left; font-weight: 700; border: 0; }
-            td { padding: 10px 12px; font-size: 11.5px; border: 0; border-top: 1px solid var(--line); vertical-align: top; color: var(--ink); }
-            tbody tr:first-child td { border-top: 0; }
-            tr { break-inside: avoid; page-break-inside: avoid; }
-            th.c, td.c { text-align: center; }
-            th.r, td.r { text-align: right; }
-            td.n { color: var(--muted); font-weight: 700; }
-            td.m { font-variant-numeric: tabular-nums; white-space: nowrap; }
-            td.m.b { font-weight: 800; }
-            .d-title { font-weight: 700; line-height: 1.4; }
-            .d-spec { margin-top: 4px; font-size: 10px; line-height: 1.55; color: #475569; white-space: pre-line; }
-            tr.z td { background: var(--soft); }
-            .extra-table td { font-size: 11px; }
-            .extra-note { margin: 8px 0 0; font-size: 10px; color: #334155; line-height: 1.45; }
-
-            /* totals */
-            .totals { display: flex; justify-content: flex-end; margin-top: 16px; break-inside: avoid; page-break-inside: avoid; }
-            .sum { width: 290px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
-            .sumline { display: flex; justify-content: space-between; font-size: 11.5px; padding: 5px 0; color: #475569; }
-            .sumline span:last-child { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-            .grand { display: flex; justify-content: space-between; align-items: center; margin: 8px -14px -10px; padding: 12px 14px; background: var(--accent) !important; color: #fff !important; font-size: 13px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
-            .grand span:last-child { font-variant-numeric: tabular-nums; }
-
-            /* payment */
-            .pay { margin-top: 18px; break-inside: avoid; page-break-inside: avoid; }
-            .pay-head { font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
-            .pay-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
-            .pay-method { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 10px 12px; background: #fff; break-inside: avoid; page-break-inside: avoid; }
-            .pay-m-title { font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); margin-bottom: 6px; }
-            .pay-line { font-size: 11.5px; margin: 0 0 5px; line-height: 1.4; }
+            body { font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif; margin: 0; padding: 12px; color: #111827; background: #f1f5f9; }
+            /* Framed invoice — border must use solid + print rules so PDF/print always shows a box */
+            .page {
+              position: relative;
+              overflow: hidden;
+              max-width: 820px;
+              margin: 0 auto;
+              padding: 28px 32px;
+              background: #fff;
+              box-sizing: border-box;
+              border: 1px solid rgba(15, 23, 42, 0.22);
+              border-radius: 8px;
+              box-shadow:
+                0 1px 2px rgba(15, 23, 42, 0.05),
+                0 3px 10px rgba(15, 23, 42, 0.07);
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+            .page-inner { position: relative; z-index: 1; }
+            .sign-stamp { margin: 8px 0 0; padding: 0; text-align: right; }
+            .sign-stamp img { max-height: 140px; max-width: 280px; object-fit: contain; vertical-align: bottom; opacity: 0.95; }
+            .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+            .brand { display: flex; align-items: center; gap: 14px; max-width: 58%; }
+            .co { font-size: 18px; font-weight: 800; color: #111; letter-spacing: -0.02em; }
+            .tag { font-size: 10px; font-weight: 800; color: #374151; letter-spacing: 0.12em; text-transform: uppercase; margin-top: 2px; }
+            .co-addr { margin-top: 8px; padding-left: 8px; border-left: 2px solid #e2e8f0; font-size: 10px; line-height: 1.55; color: #64748b; white-space: pre-line; }
+            .doc-title-wrap { text-align: right; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; }
+            .inv-title { font-size: 36px; font-weight: 800; color: ${blue}; letter-spacing: 0.04em; line-height: 1; }
+            .url-row { text-align: right; font-size: 9px; font-weight: 600; margin: 10px 0 4px; letter-spacing: 0.02em; }
+            .url-row a { color: #475569; text-decoration: none; }
+            .line-wrap { margin-top: 0; }
+            .line-rule { position: relative; min-height: 1px; }
+            /* border-top prints reliably; thin background divs often disappear in “Save as PDF” */
+            .line-bg { width: 100%; height: 0; margin: 0; padding: 0; border: 0; border-top: 1px solid #d1d5db; }
+            .line-accent { position: absolute; left: 0; top: 0; width: 96px; height: 0; border: 0; border-top: 3px solid ${blue}; }
+            .items-table-title { margin: 16px 0 8px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #0f172a; }
+            .meta { display: flex; justify-content: space-between; margin-top: 24px; gap: 24px; }
+            .to-label { font-size: 12px; font-weight: 700; color: #111; margin-bottom: 6px; }
+            .to-name { font-size: 15px; font-weight: 800; color: #111; margin: 0 0 4px; }
+            .inv-meta { text-align: right; }
+            .inv-no { font-size: 14px; font-weight: 800; color: #111; }
+            .inv-date { font-size: 13px; color: #111; margin-top: 4px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; border: 1px solid #cbd5e1; }
+            th { background-color: ${blue} !important; background: ${blue} !important; color: #fff !important; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; padding: 10px 14px; text-align: left; font-weight: 700; border: 1px solid ${blue}; }
+            td { border: 1px solid #e5e7eb; padding: 10px 14px; }
+            th.c { text-align: center; }
+            th.r { text-align: right; }
+            .totals { display: block; margin-top: 0; border-top: 1px solid #e5e7eb; padding-top: 20px; }
+            .sum { max-width: 240px; margin-left: auto; text-align: right; }
+            .pay {
+              margin-top: 18px;
+              max-width: 360px;
+              text-align: left;
+              break-inside: avoid;
+              page-break-inside: avoid;
+              -webkit-column-break-inside: avoid;
+            }
+            .pay-wrap {
+              border: none;
+              background: transparent;
+              break-inside: avoid;
+              page-break-inside: avoid;
+            }
+            .pay-head { background: transparent; color: #111827; font-size: 10px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; padding: 0 0 8px; margin: 0 0 8px; border: none; border-bottom: 1px solid #e5e7eb; }
+            .pay-box {
+              background: transparent;
+              padding: 4px 0 0 12px;
+              border: none;
+              border-left: 4px solid ${blue} !important;
+              -webkit-print-color-adjust: exact;
+              break-inside: avoid;
+              page-break-inside: avoid;
+            }
+            .pay-method {
+              break-inside: avoid;
+              page-break-inside: avoid;
+            }
+            .pay-method + .pay-method { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e5e7eb; }
+            .pay-m-title { font-size: 10px; font-weight: 800; color: #1e293b; margin: 0 0 6px; letter-spacing: 0.06em; text-transform: uppercase; }
+            .pay-line { font-size: 12px; color: #1e293b; margin: 0 0 6px; line-height: 1.45; }
             .pay-line-last { margin-bottom: 0 !important; }
-            .pay-lbl { display: block; font-size: 8.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 1px; }
-
-            /* terms + signature */
-            .foot { display: grid; grid-template-columns: 1fr 210px; gap: 18px; margin-top: 20px; align-items: start; break-inside: avoid; page-break-inside: avoid; }
-            .terms { background: var(--soft); border-radius: 12px; padding: 14px 16px; font-size: 10.5px; line-height: 1.6; color: #475569; }
-            .thanks { font-size: 12px; font-weight: 800; color: var(--ink); margin-bottom: 8px; }
-            .terms h4 { font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 5px; }
-            .sign { text-align: right; }
-            .sign-name { font-size: 17px; font-family: Georgia, 'Times New Roman', serif; font-style: italic; color: #1f2937; }
-            .sign-t { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
-            .sign-b { margin: 6px 0 0; text-align: right; }
-            .sign-b img { max-height: 60px; max-width: 170px; object-fit: contain; display: inline-block; }
-            .sign-stamp { margin: 6px 0 0; text-align: right; }
-            .sign-stamp img { max-height: 120px; max-width: 220px; object-fit: contain; opacity: .95; }
+            .pay-lbl { font-size: 10px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.06em; display: block; margin-bottom: 2px; }
+            .sumline { display: flex; justify-content: space-between; font-size: 12px; padding: 5px 0; color: #374151; }
+            .grand { background-color: ${blue} !important; background: ${blue} !important; color: #fff !important; border: 1px solid ${blue}; display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 6px; }
+            .extra-block { margin-top: 8px; }
+            .extra-title { margin: 0 0 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: #0f172a; text-transform: uppercase; }
+            .extra-table { width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1; margin-top: 4px; table-layout: fixed; }
+            .schedule-table { table-layout: auto; }
+            .extra-table th { background-color: ${blue} !important; color: #fff !important; font-size: 10px; padding: 7px 10px; border: 1px solid ${blue}; }
+            .extra-table td { font-size: 11px; border: 1px solid #e5e7eb; padding: 6px 10px; color: #0f172a; }
+            .extra-table td.c, .extra-table th.c { text-align: center; }
+            .extra-table td.r, .extra-table th.r { text-align: right; }
+            .extra-note { margin: 8px 0 0; font-size: 10px; color: #334155; line-height: 1.45; }
+            .foot {
+              margin-top: 28px;
+              display: flex;
+              justify-content: space-between;
+              gap: 24px;
+              flex-wrap: wrap;
+              align-items: flex-end;
+              break-inside: avoid;
+              page-break-inside: avoid;
+            }
+            .terms { flex: 1; min-width: 200px; font-size: 12px; line-height: 1.5; color: #4b5563; }
+            .terms h4 { font-size: 12px; font-weight: 800; color: #111; margin: 10px 0 4px; }
+            .sign { text-align: right; min-width: 150px; max-width: 170px; }
+            .sign-name { font-size: 18px; font-family: Georgia, 'Times New Roman', serif; font-style: italic; color: #1f2937; }
+            .sign-b { margin: 8px 0 0; padding: 0; text-align: right; }
+            .sign-b img { max-height: 64px; max-width: 170px; object-fit: contain; vertical-align: bottom; display: inline-block; }
+            .sign-t { font-size: 11px; color: #6b7280; }
+            .bar { position: relative; margin-top: 24px; min-height: 1px; }
+            .bar .line-bg { width: 100%; height: 0; border: 0; border-top: 1px solid #d1d5db; }
+            .bar .line-accent { left: auto; right: 0; top: 0; width: 96px; height: 0; border: 0; border-top: 3px solid ${blue}; }
+            .icons { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 12px; font-size: 12px; color: #4b5563; }
+            .ic { display: flex; align-items: center; gap: 8px; max-width: 34%; }
+            .ic-addr { align-items: flex-start; }
+            .ic-box {
+              display: inline-flex; align-items: center; justify-content: center;
+              width: 28px; height: 28px; flex-shrink: 0;
+              border: 2px solid ${blue}; border-radius: 4px; color: ${blue};
+            }
+            .ic-box svg { display: block; width: 14px; height: 14px; }
+            .ic-text { line-height: 1.4; word-break: break-word; }
+            .quote-sub { font-size: 9px; font-weight: 700; color: #64748b; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 5px; text-align: right; }
+            .quote-scope { font-size: 12px; color: #475569; margin: 6px 0 0; line-height: 1.45; }
+            .quote-prepared-footer { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #64748b; text-align: center; line-height: 1.45; }
             .quote-accept { margin-top: 14px; padding-top: 10px; border-top: 1px dashed #cbd5e1; text-align: right; }
-            .quote-accept-title { font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #334155; margin: 0 0 8px; }
-            .quote-accept-line { border-bottom: 1px solid #94a3b8; height: 22px; margin: 6px 0 4px; }
-            .quote-accept-lbl { font-size: 9.5px; color: var(--muted); margin: 0; text-align: right; }
-            .client-approve { margin-top: 18px; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; break-inside: avoid; page-break-inside: avoid; }
-            .client-approve-title { font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
-            .client-approve-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 22px; }
+            .quote-accept-title { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #334155; margin: 0 0 8px; }
+            .quote-accept-line { border-bottom: 1px solid #94a3b8; height: 22px; margin: 8px 0 4px; }
+            .quote-accept-lbl { font-size: 10px; color: #64748b; margin: 0; text-align: right; }
+            .client-approve {
+              margin-top: 20px;
+              padding-top: 12px;
+              border-top: 1px solid #e2e8f0;
+              break-inside: avoid;
+              page-break-inside: avoid;
+            }
+            .client-approve-title {
+              font-size: 10px;
+              font-weight: 800;
+              letter-spacing: 0.1em;
+              text-transform: uppercase;
+              color: #0f172a;
+              margin: 0 0 12px;
+            }
+            .client-approve-grid {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 14px 24px;
+            }
             .client-approve-grid .quote-accept-lbl { text-align: left; }
             .client-approve-grid .quote-accept-line { margin: 6px 0 0; }
-
-            /* footer */
-            .foot-strip { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: space-between; margin-top: 22px; padding: 12px 32px; background: var(--soft); border-top: 1px solid var(--line); font-size: 10px; color: #475569; }
-            .ct { display: flex; align-items: center; gap: 6px; }
-            .ct-addr { flex-basis: 100%; justify-content: center; }
-            .ct svg { width: 12px; height: 12px; color: var(--accent); flex-shrink: 0; }
-            .quote-prepared-footer { padding: 0 32px 12px; background: var(--soft); font-size: 10px; color: var(--muted); text-align: center; }
-
             @page { size: A4; margin: 10mm; }
             @media print {
               html, body, * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-              body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
-              .page { box-shadow: none !important; border-radius: 0 !important; max-width: 100% !important; overflow: visible !important; }
-              table { overflow: visible; }
+              /* Room around the frame so the border isn’t clipped at the paper edge */
+              body {
+                background: #fff !important;
+                padding: 4mm !important;
+                margin: 0 !important;
+              }
+              .page {
+                position: relative !important;
+                overflow: hidden !important;
+                box-sizing: border-box !important;
+                border: 0.75pt solid rgba(15, 23, 42, 0.2) !important;
+                border-color: rgba(15, 23, 42, 0.2) !important;
+                border-radius: 6px !important;
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1) !important;
+                margin: 0 auto !important;
+                max-width: 100% !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              .page-inner, .sign-sig img, .sign-stamp img { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             }
           </style>
         </head>
         <body>
           <div class="page">
-            <div class="accent-bar"></div>
             <div class="page-inner">
-              <header class="hero">
-                <div class="brand">
-                  ${logoHtml}
-                  <div>
-                    <div class="co">${escapeHtml(fromName || "Your company")}</div>
-                    ${companyTagline.trim() ? `<div class="tag">${escapeHtml(companyTagline)}</div>` : ""}
-                    ${fromAddress.trim() ? `<div class="co-addr">${escapeHtml(fromAddress.trim())}</div>` : ""}
-                  </div>
-                </div>
-                <div class="doc">
-                  <div class="doc-kind">${escapeHtml(docLabels.title)}</div>
-                  ${quoteSubtitleHtml}
-                  <div><span class="doc-no">${escapeHtml(invoiceNumber || "—")}</span></div>
-                </div>
-              </header>
-
-              <section class="parties">
-                <div class="party">
-                  <p class="lbl">${escapeHtml(plainLabel(docLabels.billToLabel))}</p>
-                  <p class="to-name">${escapeHtml(billToName || "Client name")}</p>
-                  ${quoteScopeHtml}
-                  ${billContact}
-                </div>
-                <div class="facts">${factsHtml}</div>
-              </section>
-
-              ${
-                hasProjectTables
-                  ? ""
-                  : `${itemsTableTitleHtml}<table style="table-layout:fixed;">
-                <colgroup>
-                  <col style="width:7%;" />
-                  <col style="width:${isDeliveryNote ? "45%" : "51%"};" />
-                  <col style="width:9%;" />
-                  <col style="width:16%;" />
-                  <col style="width:17%;" />
-                  ${isDeliveryNote ? `<col style="width:6%;" />` : ""}
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th class="c">No</th>
-                    <th>${isDeliveryNote ? "Item / description" : "Description"}</th>
-                    <th class="r">Qty</th>
-                    <th class="r">Price (${escapeHtml(currency)})</th>
-                    <th class="r">Total (${escapeHtml(currency)})</th>
-                    ${isDeliveryNote ? `<th class="c">Mark</th>` : ""}
-                  </tr>
-                </thead>
-                <tbody>${rows}</tbody>
-              </table>`
-              }
-              ${extraSectionsHtml}
-              ${backorderedHtml}
-              ${
-                docLabels.showTotals
-                  ? `<div class="totals">
-                <div class="sum">
-                  <div class="sumline"><span>Subtotal</span><span>${currency} ${money(effectiveSubtotal)}</span></div>
-                  ${taxRate ? `<div class="sumline"><span>Tax ${taxRate}%</span><span>${currency} ${money(effectiveTaxAmount)}</span></div>` : ""}
-                  ${discountRow}
-                  <div class="grand"><span>${escapeHtml(plainLabel(docLabels.grandTotalLabel))}</span><span>${currency} ${money(effectiveGrandTotal)}</span></div>
-                </div>
-              </div>`
-                  : ""
-              }
-              ${showPaymentScheduleTable ? paymentScheduleHtml : ""}
-              ${docLabels.showPaymentMethods ? paymentMethodHtml : ""}
-              <div class="foot">
-                <div class="terms">
-                  <p class="thanks">${escapeHtml(effectiveThankYou)}</p>
-                  <h4>${escapeHtml(plainLabel(docLabels.termsHeading))}</h4>
-                  <p style="margin:0;white-space:pre-line;">${convertInlineBoldToHtml(effectiveTerms || "—")}</p>
-                </div>
-                <div class="sign">
-                  ${isDeliveryNote ? `<p class="sign-name" style="font-size:12px;font-style:normal;font-family:inherit;">Dispatched by: <b>${escapeHtml(signerName)}</b></p>` : `${signBoldSignatureHtml}<p class="sign-name">${escapeHtml(signerName)}</p>`}
-                  ${isDeliveryNote ? "" : `<p class="sign-t">${escapeHtml(signerTitle)}</p>`}
-                  ${stampBelowSignatureHtml}
-                  ${quoteAcceptHtml}
-                  ${deliveryReceiptHtml}
+            <div class="head">
+              <div class="brand">
+                ${logoHtml}
+                <div>
+                  <div class="co">${escapeHtml(fromName || "Your company")}</div>
+                  <div class="tag">${escapeHtml(companyTagline || " ")}</div>
+                  ${fromAddress.trim() ? `<div class="co-addr">${escapeHtml(fromAddress.trim())}</div>` : ""}
                 </div>
               </div>
-              ${invoiceClientAcceptHtml}
+              <div style="text-align:right;" class="doc-title-wrap">
+                <div class="inv-title">${escapeHtml(docLabels.title)}</div>
+                ${quoteSubtitleHtml}
+              </div>
             </div>
-            <footer class="foot-strip">${contactHtml}</footer>
+            <div class="url-row"><a href="${escapeHtml(websiteHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(websiteDisplay)}</a></div>
+            <div class="line-wrap">
+              <div class="line-rule">
+                <div class="line-bg"></div>
+                <div class="line-accent"></div>
+              </div>
+            </div>
+            <div class="meta">
+              <div>
+                <p class="to-label">${escapeHtml(docLabels.billToLabel)}</p>
+                <p class="to-name">${escapeHtml(billToName || "Client name")}</p>
+                ${quoteScopeHtml}
+                ${billContact}
+              </div>
+              <div class="inv-meta">
+                <p class="inv-no">${escapeHtml(docLabels.numberLabel)} ${escapeHtml(invoiceNumber)}</p>
+                ${isDeliveryNote ? "" : referenceHtml}
+                <p class="inv-date">${escapeHtml(docLabels.issueDateLabel)} ${escapeHtml(formatLongDate(issueDate))}</p>
+                <p class="inv-date" style="color:#6b7280;margin-top:4px;">${escapeHtml(docLabels.dueLabel)} ${escapeHtml(formatLongDate(dueDate))}</p>
+                ${isDeliveryNote ? referenceHtml : ""}
+              </div>
+            </div>
+            ${
+              hasProjectTables
+                ? ""
+                : isDeliveryNote
+                  ? `${itemsTableTitleHtml}<table style="table-layout:fixed;">
+              <colgroup>
+                <col style="width:${columnWidthForKey("sn")};" />
+                <col style="width:${columnWidthForKey("item")};" />
+                <col style="width:${columnWidthForKey("qty")};" />
+                <col style="width:${columnWidthForKey("unitPrice")};" />
+                <col style="width:${columnWidthForKey("totalPrice")};" />
+                <col style="width:${columnWidthForKey("mark")};" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th class="c">NO</th>
+                  <th>ITEM / DESCRIPTION</th>
+                  <th class="r">QTY</th>
+                  <th class="r">PRICE (${escapeHtml(currency)})</th>
+                  <th class="r">TOTAL (${escapeHtml(currency)})</th>
+                  <th class="c">MARK</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>`
+                  : `${itemsTableTitleHtml}<table style="table-layout:fixed;">
+              <colgroup>
+                <col style="width:${columnWidthForKey("sn")};" />
+                <col style="width:${columnWidthForKey("item")};" />
+                <col style="width:${columnWidthForKey("qty")};" />
+                <col style="width:${columnWidthForKey("unitPrice")};" />
+                <col style="width:${columnWidthForKey("totalPrice")};" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th class="c">NO</th>
+                  <th>DESCRIPTION</th>
+                  <th class="r">QTY</th>
+                  <th class="r">PRICE (${escapeHtml(currency)})</th>
+                  <th class="r">TOTAL (${escapeHtml(currency)})</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>`
+            }
+            ${extraSectionsHtml}
+            ${backorderedHtml}
+            ${
+              docLabels.showTotals
+                ? `<div class="totals">
+              <div class="sum">
+                <div class="sumline"><span>Sub Total :</span><span>${currency} ${money(effectiveSubtotal)}</span></div>
+                <div class="sumline"><span>Tax ${taxRate}% :</span><span>${currency} ${money(effectiveTaxAmount)}</span></div>
+                ${discountRow}
+                <div class="grand"><span>${escapeHtml(docLabels.grandTotalLabel)}</span><span>${currency} ${money(effectiveGrandTotal)}</span></div>
+              </div>
+            </div>`
+                : ""
+            }
+            ${showPaymentScheduleTable ? paymentScheduleHtml : ""}
+            ${docLabels.showPaymentMethods ? paymentMethodHtml : ""}
+            <div class="foot">
+              <div class="terms">
+                <p style="margin:0 0 8px;font-weight:800;color:#111;">${escapeHtml(effectiveThankYou)}</p>
+                <h4>${escapeHtml(docLabels.termsHeading)}</h4>
+                <p style="margin:0;white-space:pre-line;">${convertInlineBoldToHtml(effectiveTerms || "—")}</p>
+              </div>
+              <div class="sign">
+                ${isDeliveryNote ? `<p class="sign-name" style="font-size:11px;">Dispatched by: ${escapeHtml(signerName)}</p>` : `<p class="sign-name">${escapeHtml(signerName)}</p>`}
+                ${isDeliveryNote ? "" : `<p class="sign-t">${escapeHtml(signerTitle)}</p>`}
+                ${isDeliveryNote ? "" : signBoldSignatureHtml}
+                ${stampBelowSignatureHtml}
+                ${quoteAcceptHtml}
+                ${deliveryReceiptHtml}
+              </div>
+            </div>
+            ${invoiceClientAcceptHtml}
+            <div class="bar">
+              <div class="line-bg"></div>
+              <div class="line-accent"></div>
+            </div>
+            <div class="icons">
+              <div class="ic">
+                <span class="ic-box" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                </span>
+                <span class="ic-text">${escapeHtml(footerPhone)}</span>
+              </div>
+              <div class="ic">
+                <span class="ic-box" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                </span>
+                <span class="ic-text">${escapeHtml(footerEmail)}</span>
+              </div>
+              <div class="ic ic-addr">
+                <span class="ic-box" aria-hidden="true" style="margin-top:2px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
+                </span>
+                <span class="ic-text">${escapeHtml(footerAddress)}</span>
+              </div>
+            </div>
             ${quotePreparedFooterHtml}
+            </div>
           </div>
         </body>
       </html>
@@ -2327,22 +2470,22 @@ export default function AdminInvoicesPage({
       <style>{`@media print { .sheet-field { background: transparent !important; border: 0 !important; box-shadow: none !important; outline: none !important; } .sheet-only-screen, .invoice-tools { display: none !important; } }`}</style>
       <div className={cn("mx-auto w-full max-w-[1180px]", isPreviewOnly && "max-w-[860px]")}>
       {!isPreviewOnly ? (
-        <div className="invoice-tools sticky top-0 z-20 mb-6 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/90 px-4 py-3 shadow-sm backdrop-blur lg:flex-row lg:items-center lg:justify-between">
+        <div className="invoice-tools mb-6 flex flex-col gap-4 border-b border-slate-200 pb-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Documents</h1>
-            <p className="mt-0.5 text-sm text-slate-500">Fill it in right on the page, save, then download the PDF.</p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Invoice Studio</h1>
+            <p className="mt-1 text-sm text-slate-500">Blue header style, zebra rows, payment block — matches classic agency invoices.</p>
           </div>
-          <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+          <div className="flex flex-col items-stretch gap-2 sm:items-end">
             {!lockDocumentKind ? (
-              <div className="inline-flex self-start rounded-xl bg-slate-100 p-1">
+              <div className="flex flex-wrap gap-2 sm:justify-end">
                 {docNav.map((item) => (
                   <button
                     key={item.kind}
                     type="button"
                     onClick={() => switchDocumentKind(item.kind)}
                     className={cn(
-                      "rounded-lg px-3.5 py-1.5 text-sm font-semibold transition",
-                      documentKind === item.kind ? "bg-white text-[#184a96] shadow-sm" : "text-slate-600 hover:text-slate-900"
+                      "rounded-md px-3 py-1.5 text-sm",
+                      documentKind === item.kind ? "bg-[#184a96] font-semibold text-white" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                     )}
                   >
                     {item.label}
@@ -2351,24 +2494,22 @@ export default function AdminInvoicesPage({
               </div>
             ) : null}
             <div className="flex flex-wrap gap-2 sm:justify-end">
-              <Link href={savedListHref} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50">
-                <FolderOpen className="h-4 w-4" />
+              <Link href={savedListHref} className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">
                 {savedDocumentsLabel}
               </Link>
               <button
                 type="button"
                 onClick={() => saveInvoiceToDatabase()}
                 disabled={isSavingInvoice}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
               >
-                <Save className="h-4 w-4" />
                 {isSavingInvoice ? "Saving..." : docLabels.saveButtonLabel}
               </button>
-              <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50">
+              <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">
                 <Printer className="h-4 w-4" />
                 Print
               </button>
-              <button type="button" onClick={downloadAsPdf} className="inline-flex items-center gap-2 rounded-xl bg-[#184a96] px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-900/20 hover:bg-[#123a78]">
+              <button type="button" onClick={downloadAsPdf} className="inline-flex items-center gap-2 rounded-md bg-[#184a96] px-3 py-2 text-sm font-semibold text-white hover:bg-[#123a78]">
                 <FileDown className="h-4 w-4" />
                 Download PDF
               </button>
@@ -2412,14 +2553,14 @@ export default function AdminInvoicesPage({
               </div>
             ) : null}
 
-            <div className={cn("rounded-2xl border border-slate-200 bg-white p-3 shadow-sm", dashboardScope === "project" && "mt-6")}>
-              <p className="flex items-center gap-1.5 pb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#184a96]"><Sparkles className="h-3.5 w-3.5" /> Fill with AI</p>
+            <div className={cn(dashboardScope === "project" && "mt-8")}>
+              <p className="px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#184a96]">Gemini</p>
               <Textarea
                 value={aiBrief}
                 onChange={(e) => setAiBrief(e.target.value)}
                 rows={5}
                 placeholder="Example: Niandikie invoice ya buck converter, 10 res, 10 cap, na wire mita 10."
-                className="resize-y rounded-xl border-slate-200 bg-slate-50 text-sm"
+                className="resize-y border-slate-200 bg-white text-sm"
               />
               <div
                 onDragOver={(event) => {
@@ -2433,7 +2574,7 @@ export default function AdminInvoicesPage({
                   const file = event.dataTransfer.files?.[0]
                   if (file) readAiPhoto(file)
                 }}
-                className={cn("mt-2 rounded-xl border border-dashed px-2.5 py-3 text-center", aiDragOver ? "border-[#184a96] bg-blue-50" : "border-slate-300 bg-white")}
+                className={cn("mt-2 rounded-md border border-dashed px-2.5 py-3 text-center", aiDragOver ? "border-[#184a96] bg-blue-50" : "border-slate-300 bg-white")}
               >
                 {aiImage ? (
                   <div className="space-y-2">
@@ -2460,7 +2601,7 @@ export default function AdminInvoicesPage({
                 type="button"
                 onClick={fillInvoiceFromBrief}
                 disabled={isAiFilling || (aiBrief.trim().length < 8 && !aiImage)}
-                className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#184a96] px-2.5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                className="mt-2 flex w-full items-center gap-2 rounded-md bg-[#184a96] px-2.5 py-2 text-left text-sm font-semibold text-white disabled:opacity-50"
               >
                 <Sparkles className="h-4 w-4" />
                 {isAiFilling ? "Writing..." : "Fill invoice"}
@@ -2472,15 +2613,14 @@ export default function AdminInvoicesPage({
 
         <div key={savedInvoiceId || "new-invoice"} className="min-w-0 flex-1">
             <div
-              className="relative mx-auto w-full max-w-[860px] overflow-hidden rounded-2xl border text-slate-900"
+              className="relative mx-auto w-full max-w-[860px] overflow-hidden border text-slate-900"
               style={{
                 background: "#fff",
-                borderColor: "rgba(15, 23, 42, 0.12)",
-                boxShadow: "0 1px 2px rgba(15, 23, 42, 0.06), 0 12px 32px rgba(15, 23, 42, 0.08)",
+                borderColor: "rgba(15, 23, 42, 0.22)",
+                boxShadow: "0 1px 2px rgba(15, 23, 42, 0.05), 0 3px 10px rgba(15, 23, 42, 0.07)",
               }}
             >
               <div className="relative z-10">
-              <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${INV.blue}, ${INV.blue}cc 60%, #f59e0b)` }} />
               {/* Header — logo and INVOICE both vertically centered with brand block */}
               <div className="flex flex-col justify-between gap-4 px-6 pb-0 pt-6 sm:flex-row sm:items-center">
                 <div className="flex max-w-[58%] items-center gap-3 sm:gap-4">
@@ -2532,10 +2672,10 @@ export default function AdminInvoicesPage({
                       value={companyTagline}
                       onChange={setCompanyTagline}
                       placeholder="Tagline"
-                      className="mt-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#184a96]"
+                      className="mt-0.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-700"
                     />
                     {!isPreviewOnly || fromAddress.trim() ? (
-                      <div className="mt-1.5">
+                      <div className="mt-2 border-l-2 border-slate-200 pl-2.5">
                         <SheetField
                           editable={!isPreviewOnly}
                           value={fromAddress}
@@ -2551,8 +2691,8 @@ export default function AdminInvoicesPage({
                 <div className="flex shrink-0 flex-col items-end justify-center text-right">
                   <div
                     className={cn(
-                      "font-extrabold uppercase tracking-[0.06em]",
-                      "text-2xl sm:text-[28px]"
+                      "font-extrabold tracking-wide",
+                      isQuotation ? "text-3xl sm:text-4xl" : "text-4xl"
                     )}
                     style={{ color: INV.blue }}
                   >
@@ -2564,9 +2704,6 @@ export default function AdminInvoicesPage({
                   {isDeliveryNote && docLabels.subtitle ? (
                     <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">{docLabels.subtitle}</p>
                   ) : null}
-                  <span className="mt-2.5 inline-flex rounded-full px-3 py-1 text-xs font-extrabold" style={{ background: `${INV.blue}14`, color: INV.blue }}>
-                    {invoiceNumber || "—"}
-                  </span>
                 </div>
               </div>
 
@@ -2586,12 +2723,14 @@ export default function AdminInvoicesPage({
                     </>
                   )}
                 </div>
+                <div className="h-px w-full" style={{ background: INV.lineGray }} />
+                <div className="absolute bottom-0 left-6 h-[3px] w-24" style={{ background: INV.blue }} />
               </div>
 
               {/* Invoice to + meta */}
-              <div className="mt-4 grid grid-cols-1 gap-4 px-6 sm:grid-cols-[1.25fr_1fr]">
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                  <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#184a96]">{docLabels.billToLabel.replace(/\s*:\s*$/, "")}</p>
+              <div className="mt-4 grid grid-cols-1 gap-6 px-6 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-bold text-slate-900">{docLabels.billToLabel}</p>
                   <SheetField
                     editable={!isPreviewOnly}
                     value={billToName}
@@ -2638,7 +2777,7 @@ export default function AdminInvoicesPage({
                     />
                   ) : null}
                 </div>
-                <div className="rounded-xl border border-slate-200 p-4 text-left sm:text-right">
+                <div className="text-left sm:text-right">
                   <p className="flex flex-wrap items-baseline justify-end gap-1 text-sm font-extrabold text-slate-900">
                     <span>{docLabels.numberLabel}</span>
                     <span>{invoiceNumber || "—"}</span>
@@ -2692,7 +2831,7 @@ export default function AdminInvoicesPage({
                       className="mb-2 text-[11px] font-extrabold uppercase leading-relaxed tracking-[0.06em] text-slate-900"
                     />
                   ) : null}
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <div className="overflow-x-auto border border-slate-300">
                   <table className="w-full table-fixed border-collapse">
                     <colgroup>
                       <col style={{ width: columnWidthForKey("sn") }} />
@@ -2704,23 +2843,23 @@ export default function AdminInvoicesPage({
                     </colgroup>
                     <thead>
                       <tr style={{ background: INV.blue }}>
-                        <th className="border-0 px-2.5 py-2.5 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
+                        <th className="border border-blue-700 px-2.5 py-2.5 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
                           NO
                         </th>
-                        <th className="border-0 px-2.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
+                        <th className="border border-blue-700 px-2.5 py-2.5 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
                           {isDeliveryNote ? "ITEM / DESCRIPTION" : "DESCRIPTION"}
                         </th>
-                        <th className="border-0 px-2.5 py-2.5 text-right text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
+                        <th className="border border-blue-700 px-2.5 py-2.5 text-right text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
                           QTY
                         </th>
-                        <th className="border-0 px-2.5 py-2.5 text-right text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
+                        <th className="border border-blue-700 px-2.5 py-2.5 text-right text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
                           PRICE ({currency})
                         </th>
-                        <th className="border-0 px-2.5 py-2.5 text-right text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
+                        <th className="border border-blue-700 px-2.5 py-2.5 text-right text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
                           TOTAL ({currency})
                         </th>
                         {docLabels.showMarkColumn ? (
-                          <th className="border-0 px-2.5 py-2.5 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
+                          <th className="border border-blue-700 px-2.5 py-2.5 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-white sm:px-3.5">
                             MARK
                           </th>
                         ) : null}
@@ -2732,25 +2871,25 @@ export default function AdminInvoicesPage({
                         const stripe = index % 2 === 1
                         return (
                           <tr key={item.id} style={{ background: stripe ? INV.rowStripe : "#fff" }}>
-                            <td className="border-0 border-t border-slate-100 px-2.5 py-2.5 text-center text-xs text-slate-800 sm:px-3.5">
+                            <td className="border border-slate-200 px-2.5 py-2.5 text-center text-xs text-slate-800 sm:px-3.5">
                               {index + 1}
                             </td>
-                            <td className="border-0 border-t border-slate-100 px-2.5 py-2.5 text-sm font-medium text-slate-900 sm:px-3.5">
+                            <td className="border border-slate-200 px-2.5 py-2.5 text-sm font-medium text-slate-900 sm:px-3.5">
                               <div className="flex items-start gap-2">
                                 <div className="min-w-0 flex-1">
-                                  <SheetField
-                                    editable={!isPreviewOnly}
-                                    value={item.description}
-                                    onChange={(value) => updateItem(item.id, { description: value })}
-                                    multiline
-                                    placeholder="Item name (add specs on new lines)"
-                                    className="text-sm font-medium text-slate-900"
-                                  />
+                                  {isPreviewOnly ? (
+                                    <SheetField editable={false} value={item.description} className="text-sm font-medium text-slate-900" />
+                                  ) : (
+                                    <ItemNameAndDescription
+                                      value={item.description}
+                                      onChange={(value) => updateItem(item.id, { description: value })}
+                                    />
+                                  )}
                                 </div>
                                 {!isPreviewOnly ? (
                                   <button
                                     type="button"
-                                    className="sheet-only-screen shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                    className="sheet-only-screen shrink-0 text-[10px] font-semibold text-red-600"
                                     onClick={() => removeItem(item.id)}
                                   >
                                     Remove
@@ -2758,7 +2897,7 @@ export default function AdminInvoicesPage({
                                 ) : null}
                               </div>
                             </td>
-                            <td className="border-0 border-t border-slate-100 px-2.5 py-2.5 text-right text-sm text-slate-700 sm:px-3.5">
+                            <td className="border border-slate-200 px-2.5 py-2.5 text-right text-sm text-slate-700 sm:px-3.5">
                               {isPreviewOnly ? (
                                 item.quantity
                               ) : (
@@ -2770,7 +2909,7 @@ export default function AdminInvoicesPage({
                                 />
                               )}
                             </td>
-                            <td className="border-0 border-t border-slate-100 px-2.5 py-2.5 text-right text-sm tabular-nums text-slate-700 sm:px-3.5">
+                            <td className="border border-slate-200 px-2.5 py-2.5 text-right text-sm tabular-nums text-slate-700 sm:px-3.5">
                               {isPreviewOnly ? (
                                 money(item.unitPrice)
                               ) : (
@@ -2783,11 +2922,11 @@ export default function AdminInvoicesPage({
                                 />
                               )}
                             </td>
-                            <td className="border-0 border-t border-slate-100 px-2.5 py-2.5 text-right text-sm font-semibold tabular-nums text-slate-900 sm:px-3.5">
+                            <td className="border border-slate-200 px-2.5 py-2.5 text-right text-sm font-semibold tabular-nums text-slate-900 sm:px-3.5">
                               {money(rowTotal)}
                             </td>
                             {docLabels.showMarkColumn ? (
-                              <td className="border-0 border-t border-slate-100 px-2.5 py-2.5 text-center sm:px-3.5">
+                              <td className="border border-slate-200 px-2.5 py-2.5 text-center sm:px-3.5">
                                 <span
                                   className="inline-flex h-3.5 w-3.5 border border-slate-600"
                                   aria-hidden
@@ -2802,11 +2941,11 @@ export default function AdminInvoicesPage({
                 </div>
                 {!isPreviewOnly ? (
                   <div className="sheet-only-screen mt-2 flex flex-wrap items-center gap-4">
-                    <button type="button" className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#184a96]/40 px-3 py-1.5 text-xs font-semibold text-[#184a96] hover:bg-blue-50" onClick={addItem}>
-                      <Plus className="h-3.5 w-3.5" /> Add line
+                    <button type="button" className="text-xs font-semibold text-[#184a96]" onClick={addItem}>
+                      Add line
                     </button>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-emerald-600/40 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" title="Columns: description, quantity, unit price (or total)">
-                      <FileSpreadsheet className="h-3.5 w-3.5" /> Import from Excel (.xlsx / .csv)
+                    <label className="cursor-pointer text-xs font-semibold text-emerald-700 hover:underline" title="Columns: description, quantity, unit price (or total)">
+                      Import from Excel (.xlsx / .csv)
                       <input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden onChange={(e) => { void importSheet(e.target.files?.[0]); e.target.value = "" }} />
                     </label>
                   </div>
@@ -2835,7 +2974,7 @@ export default function AdminInvoicesPage({
                   {sectionVisible ? (
                   <>
                   <p className="mb-1.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-slate-900">{section.title}</p>
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <div className="overflow-x-auto border border-slate-300">
                     <table className="min-w-full table-fixed border-collapse">
                       <colgroup>
                         {previewCols.map((col) => (
@@ -2848,7 +2987,7 @@ export default function AdminInvoicesPage({
                             <th
                               key={col.key}
                               className={cn(
-                                "border-0 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.07em] text-white",
+                                "border border-blue-700 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.07em] text-white",
                                 col.align === "right" ? "text-right" : col.align === "center" ? "text-center" : "text-left"
                               )}
                             >
@@ -2864,31 +3003,21 @@ export default function AdminInvoicesPage({
                               <td
                                 key={`${section.title}-${index}-${col.key}`}
                                 className={cn(
-                                  "border-0 border-t border-slate-100 px-3 py-2 text-xs",
-                                  projectTableCellClassName(
-                                    col.key,
-                                    prototypeSection && isPrototypeRowHighlighted(row) ? "text-red-700" : undefined
-                                  ),
+                                  "border border-slate-200 px-3 py-1.5 text-xs",
+                                  prototypeSection && isPrototypeRowHighlighted(row) ? "text-red-700" : "text-slate-800",
                                   col.align === "right" ? "text-right" : col.align === "center" ? "text-center" : "text-left"
                                 )}
                               >
                                 {col.key === "mark" ? (
                                   <span className="inline-flex h-3.5 w-3.5 border border-slate-600" />
                                 ) : isPreviewOnly || isSerialColumnKey(col.key) || (canAutoLineTotal(section) && lineTotalColumnKey(section) === col.key) ? (
-                                  <span
-                                    className={cn(
-                                      (col.key === "unitPrice" || col.key === "totalPrice" || col.key === "qty") && "tabular-nums"
-                                    )}
-                                  >
-                                    {displayProjectTableCell(row, col, index, currency, section)}
-                                  </span>
+                                  <span className="tabular-nums">{displayProjectTableCell(row, col, index, currency, section)}</span>
                                 ) : (
                                   <div>
                                     <div className={col.key === "item" ? "flex items-start gap-2" : undefined}>
                                       <div className={col.key === "item" ? "min-w-0 flex-1" : undefined}>
                                         <SheetField
                                           editable
-                                          multiline={col.key === "spec" || col.key === "item"}
                                           value={sheetCellValue(row[col.key] ?? "")}
                                           onChange={(value) => updateProjectSectionCell(sectionIndex, index, col.key, value)}
                                           placeholder={sheetCellPlaceholder(row[col.key] ?? "", col.label)}
@@ -2903,7 +3032,7 @@ export default function AdminInvoicesPage({
                                       {col.key === "item" && !isPreviewOnly ? (
                                         <button
                                           type="button"
-                                          className="sheet-only-screen shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                          className="sheet-only-screen shrink-0 text-[10px] font-semibold text-red-600"
                                           onClick={() => removeProjectSectionRow(sectionIndex, index)}
                                         >
                                           Remove
@@ -2928,10 +3057,10 @@ export default function AdminInvoicesPage({
                           </tr>
                         ))}
                         <tr>
-                          <td colSpan={Math.max(1, previewCols.length - 1)} className="border-0 border-t border-slate-100 px-3 py-1.5 text-right text-xs font-extrabold text-slate-900">
+                          <td colSpan={Math.max(1, previewCols.length - 1)} className="border border-slate-200 px-3 py-1.5 text-right text-xs font-extrabold text-slate-900">
                             SUBTOTAL
                           </td>
-                          <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-right text-xs font-extrabold tabular-nums text-slate-900">
+                          <td className="border border-slate-200 px-3 py-1.5 text-right text-xs font-extrabold tabular-nums text-slate-900">
                             {money(getSectionSubtotal(section))}
                           </td>
                         </tr>
@@ -2941,10 +3070,10 @@ export default function AdminInvoicesPage({
                   {!isPreviewOnly ? (
                     <button
                       type="button"
-                      className="sheet-only-screen mt-2 inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#184a96]/40 px-3 py-1.5 text-xs font-semibold text-[#184a96] hover:bg-blue-50"
+                      className="sheet-only-screen mt-2 text-xs font-semibold text-[#184a96]"
                       onClick={() => addProjectSectionRow(sectionIndex)}
                     >
-                      <Plus className="h-3.5 w-3.5" /> Add line
+                      Add line
                     </button>
                   ) : null}
                   </>
@@ -2968,27 +3097,27 @@ export default function AdminInvoicesPage({
               ) : null}
 
               {docLabels.showTotals ? (
-              <div className="mt-4 flex flex-col gap-4 bg-white px-6 pb-2">
-                <div className="ml-auto w-full max-w-[290px] overflow-hidden rounded-xl border border-slate-200 px-4 pt-3">
+              <div className="mt-0 flex flex-col gap-4 border-t border-slate-200 bg-white px-6 pb-2 pt-5">
+                <div className="ml-auto w-full max-w-[240px]">
                   <div className="flex justify-between text-xs text-slate-600">
-                    <span>Subtotal</span>
+                    <span>Sub Total :</span>
                     <span className="font-medium tabular-nums text-slate-900">{currency} {money(effectiveSubtotal)}</span>
                   </div>
                   <div className="mt-1 flex justify-between text-xs text-slate-600">
-                    <span>Tax {taxRate}%</span>
+                    <span>Tax {taxRate}% :</span>
                     <span className="font-medium tabular-nums text-slate-900">{currency} {money(effectiveTaxAmount)}</span>
                   </div>
                   {discount > 0 && (
                     <div className="mt-1 flex justify-between text-xs text-slate-600">
-                      <span>Discount</span>
+                      <span>Discount :</span>
                       <span className="font-medium tabular-nums text-slate-900">{currency} {money(discount)}</span>
                     </div>
                   )}
                   <div
-                    className="-mx-4 mt-3 flex items-center justify-between gap-2 px-4 py-3 text-sm font-extrabold uppercase tracking-wide text-white"
+                    className="mt-2 flex items-center justify-between gap-2 px-3 py-2.5 text-xs font-extrabold uppercase tracking-wider text-white"
                     style={{ background: INV.blue }}
                   >
-                    <span>{docLabels.grandTotalLabel.replace(/\s*:\s*$/, "")}</span>
+                    <span>{docLabels.grandTotalLabel}</span>
                     <span className="tabular-nums">{currency} {money(effectiveGrandTotal)}</span>
                   </div>
                 </div>
@@ -3011,7 +3140,7 @@ export default function AdminInvoicesPage({
                   {showPaymentScheduleTable && paymentScheduleDisplay.length ? (
                   <>
                   <p className="mb-1.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-slate-900">PAYMENT SCHEDULE</p>
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <div className="overflow-x-auto border border-slate-300">
                     <table className="min-w-full border-collapse">
                       <colgroup>
                         <col style={{ width: "9%" }} />
@@ -3022,35 +3151,35 @@ export default function AdminInvoicesPage({
                       </colgroup>
                       <thead>
                         <tr style={{ background: INV.blue }}>
-                          <th className="border-0 px-3 py-1.5 text-center text-[10px] font-bold uppercase tracking-[0.07em] text-white">Phase</th>
-                          <th className="border-0 px-3 py-1.5 text-left text-[10px] font-bold uppercase tracking-[0.07em] text-white">Description</th>
-                          <th className="border-0 px-3 py-1.5 text-right text-[10px] font-bold uppercase tracking-[0.07em] text-white">Amount</th>
-                          <th className="border-0 px-3 py-1.5 text-right text-[10px] font-bold uppercase tracking-[0.07em] text-white">
+                          <th className="border border-blue-700 px-3 py-1.5 text-center text-[10px] font-bold uppercase tracking-[0.07em] text-white">Phase</th>
+                          <th className="border border-blue-700 px-3 py-1.5 text-left text-[10px] font-bold uppercase tracking-[0.07em] text-white">Description</th>
+                          <th className="border border-blue-700 px-3 py-1.5 text-right text-[10px] font-bold uppercase tracking-[0.07em] text-white">Amount</th>
+                          <th className="border border-blue-700 px-3 py-1.5 text-right text-[10px] font-bold uppercase tracking-[0.07em] text-white">
                             Amount to pay ({currency})
                           </th>
-                          <th className="border-0 px-3 py-1.5 text-center text-[10px] font-bold uppercase tracking-[0.07em] text-white">Deadline</th>
+                          <th className="border border-blue-700 px-3 py-1.5 text-center text-[10px] font-bold uppercase tracking-[0.07em] text-white">Deadline</th>
                         </tr>
                       </thead>
                       <tbody>
                         {paymentScheduleDisplay.map((row, index) => (
                           <tr key={`schedule-${row.phase}`} style={{ background: index % 2 === 1 ? INV.rowStripe : "#fff" }}>
-                            <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-center text-xs text-slate-800">{row.phase}</td>
-                            <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-xs text-slate-800">{row.description}</td>
-                            <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-right text-xs text-slate-800">{row.amount}</td>
-                            <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-right text-xs tabular-nums text-slate-800">
+                            <td className="border border-slate-200 px-3 py-1.5 text-center text-xs text-slate-800">{row.phase}</td>
+                            <td className="border border-slate-200 px-3 py-1.5 text-xs text-slate-800">{row.description}</td>
+                            <td className="border border-slate-200 px-3 py-1.5 text-right text-xs text-slate-800">{row.amount}</td>
+                            <td className="border border-slate-200 px-3 py-1.5 text-right text-xs tabular-nums text-slate-800">
                               {money(row.amountToPay)}
                             </td>
-                            <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-center text-xs text-slate-800">{row.deadline}</td>
+                            <td className="border border-slate-200 px-3 py-1.5 text-center text-xs text-slate-800">{row.deadline}</td>
                           </tr>
                         ))}
                         <tr style={{ background: INV.rowStripe }}>
-                          <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-center text-xs font-extrabold text-slate-900">FINAL</td>
-                          <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-xs" />
-                          <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-right text-xs font-extrabold text-slate-900">100%</td>
-                          <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-right text-xs font-extrabold tabular-nums text-slate-900">
+                          <td className="border border-slate-200 px-3 py-1.5 text-center text-xs font-extrabold text-slate-900">FINAL</td>
+                          <td className="border border-slate-200 px-3 py-1.5 text-xs" />
+                          <td className="border border-slate-200 px-3 py-1.5 text-right text-xs font-extrabold text-slate-900">100%</td>
+                          <td className="border border-slate-200 px-3 py-1.5 text-right text-xs font-extrabold tabular-nums text-slate-900">
                             {money(materialSubtotalForSchedule + serviceSubtotalForSchedule)}
                           </td>
-                          <td className="border-0 border-t border-slate-100 px-3 py-1.5 text-center text-xs font-extrabold text-slate-900">
+                          <td className="border border-slate-200 px-3 py-1.5 text-center text-xs font-extrabold text-slate-900">
                             {computedPaymentDuration}
                           </td>
                         </tr>
@@ -3064,17 +3193,19 @@ export default function AdminInvoicesPage({
 
               {docLabels.showPaymentMethods ? (
               <div className="mt-6 px-6">
-                <div className="w-full self-start text-left">
-                  <div className="w-full">
-                    <p className="pb-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#184a96]">
+                <div className="w-full max-w-md self-start text-left">
+                  <div className="w-full max-w-md">
+                    <p className="border-b border-slate-200 pb-2 text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-800 dark:border-slate-600 dark:text-slate-200">
                       Payment method
                     </p>
-                    <div className="grid gap-3 text-sm text-slate-800 sm:grid-cols-2 dark:text-slate-200">
-                      {paymentMethods.map((pm) => (
+                    <div
+                      className="mt-2 space-y-3 border-l-4 pl-3 text-sm text-slate-800 dark:text-slate-200"
+                      style={{ borderLeftColor: INV.blue }}
+                    >
+                      {paymentMethods.map((pm, index) => (
                         <div
                           key={pm.id}
-                          className="rounded-xl border border-l-4 border-slate-200 p-3"
-                          style={{ borderLeftColor: INV.blue }}
+                          className={cn(index > 0 && "border-t border-slate-200 pt-3 dark:border-slate-600")}
                         >
                           {!isPreviewOnly || pm.title.trim() ? (
                             <SheetField
@@ -3124,8 +3255,8 @@ export default function AdminInvoicesPage({
               ) : null}
 
               {/* Terms + signature */}
-              <div className="mt-4 grid grid-cols-1 gap-6 px-6 py-5 sm:grid-cols-[1fr_240px]">
-                <div className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">
+              <div className="mt-2 grid grid-cols-1 gap-6 border-t border-slate-100 px-6 py-5 sm:grid-cols-[1fr_auto]">
+                <div className="text-xs leading-relaxed text-slate-600">
                   {isPreviewOnly ? (
                     <p className="font-extrabold text-slate-900">{effectiveThankYou}</p>
                   ) : (
@@ -3137,7 +3268,7 @@ export default function AdminInvoicesPage({
                       className="font-extrabold text-slate-900"
                     />
                   )}
-                  <h4 className="mt-3 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#184a96]">{docLabels.termsHeading.replace(/\s*:\s*$/, "")}</h4>
+                  <h4 className="mt-3 text-xs font-extrabold text-slate-900">{docLabels.termsHeading}</h4>
                   {isPreviewOnly ? (
                     <p
                       className="mt-1 whitespace-pre-line"
@@ -3280,11 +3411,13 @@ export default function AdminInvoicesPage({
               ) : null}
 
               {/* Bottom bar + contacts */}
-              <div className="relative mt-2 border-t border-slate-200 bg-slate-50 px-6 py-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-between sm:gap-4">
+              <div className="relative px-6 pb-5 pt-0">
+                <div className="h-px w-full" style={{ background: INV.lineGray }} />
+                <div className="absolute right-6 top-0 h-[3px] w-24" style={{ background: INV.blue }} />
+                <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-between sm:gap-4">
                   <div className="flex items-center gap-2 text-xs text-slate-600">
                     <span
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border bg-white"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border-2"
                       style={{ borderColor: INV.blue, color: INV.blue }}
                     >
                       <Phone className="h-3.5 w-3.5" />
@@ -3299,7 +3432,7 @@ export default function AdminInvoicesPage({
                   </div>
                   <div className="flex items-center gap-2 text-xs text-slate-600">
                     <span
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border bg-white"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border-2"
                       style={{ borderColor: INV.blue, color: INV.blue }}
                     >
                       <Mail className="h-3.5 w-3.5" />
@@ -3314,7 +3447,7 @@ export default function AdminInvoicesPage({
                   </div>
                   <div className="flex min-w-0 items-start gap-2 text-xs text-slate-600">
                     <span
-                      className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border bg-white"
+                      className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border-2"
                       style={{ borderColor: INV.blue, color: INV.blue }}
                     >
                       <MapPin className="h-3.5 w-3.5" />
