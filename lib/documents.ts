@@ -31,7 +31,6 @@ export const NEW_DOC: { href: string; label: string }[] = [
   { href: '/invoices', label: 'Invoice or quotation' },
   { href: '/delivery-notes', label: 'Delivery note' },
   { href: '/technical-reports', label: 'Technical report' },
-  { href: '/agreements', label: 'Agreement / contract' },
   { href: '/invoices/packages', label: 'Package invoice' },
   { href: '/projects/invoice', label: 'Project invoice' },
   { href: '/projects/delivery-note', label: 'Project delivery note' },
