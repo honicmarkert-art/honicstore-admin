@@ -11,7 +11,7 @@ const TABS = [
   { name: 'Projects', href: '/projects/list', match: /^\/projects\/(list|[0-9a-f-]{36})/ },
   { name: 'New invoice', href: '/projects/invoice' },
   { name: 'New delivery note', href: '/projects/delivery-note' },
-  { name: 'Documents', href: '/documents?scope=project' },
+  { name: 'Documents', href: '/projects/documents' },
 ]
 
 function YearSelect() {

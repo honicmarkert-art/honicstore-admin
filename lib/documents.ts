@@ -26,12 +26,3 @@ export function paymentsHref(scope: DocScope, id: string) {
   return scope === 'project' ? `/projects/invoices/list/${id}?scope=project` : `/invoices/list/${id}?scope=main`
 }
 
-/** New-document editors. */
-export const NEW_DOC: { href: string; label: string }[] = [
-  { href: '/invoices', label: 'Invoice or quotation' },
-  { href: '/delivery-notes', label: 'Delivery note' },
-  { href: '/technical-reports', label: 'Technical report' },
-  { href: '/invoices/packages', label: 'Package invoice' },
-  { href: '/projects/invoice', label: 'Project invoice' },
-  { href: '/projects/delivery-note', label: 'Project delivery note' },
-]

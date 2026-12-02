@@ -57,7 +57,7 @@ export default function ProjectsOverview() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Projects" value={t ? t.projects : '…'} hint={t ? `${t.open} open` : ''} icon={<FolderKanban className="h-4 w-4" />} href="/projects/list" />
         <Stat label="Invoiced" value={t ? tsh(t.invoiced) : '…'} hint={t ? `${tsh(t.received)} received` : ''} icon={<Wallet className="h-4 w-4" />} tone="emerald" />
-        <Stat label="Still owed" value={t ? tsh(t.owed) : '…'} icon={<Wallet className="h-4 w-4" />} tone="orange" href="/documents?scope=project&kind=invoice&status=owed" />
+        <Stat label="Still owed" value={t ? tsh(t.owed) : '…'} icon={<Wallet className="h-4 w-4" />} tone="orange" href="/projects/documents?kind=invoice&status=owed" />
         <Stat label="Margin" value={t ? tsh(t.margin) : '…'} hint={t ? `invoiced − ${tsh(t.spent)} spent · cash ${tsh(t.cash)}` : ''} icon={<TrendingDown className="h-4 w-4" />} tone={t && t.margin < 0 ? 'red' : 'sky'} />
       </div>
 

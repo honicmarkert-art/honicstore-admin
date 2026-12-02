@@ -46,7 +46,7 @@ function OverviewInner() {
     { n: data.invoicesOwed.count, label: 'invoices not fully paid', extra: tsh(data.invoicesOwed.amount), href: '/documents?scope=main&kind=invoice&status=owed', icon: FileText },
     { n: data.projects.overdue, label: 'projects past their due date', href: '/projects/list?stage=open', icon: FolderKanban, urgent: true },
     { n: data.projects.overBudget, label: 'projects spending more than invoiced', href: '/projects', icon: FolderKanban },
-    { n: data.projectInvoicesOwed.count, label: 'project invoices not fully paid', extra: tsh(data.projectInvoicesOwed.amount), href: '/documents?scope=project&kind=invoice&status=owed', icon: FolderKanban },
+    { n: data.projectInvoicesOwed.count, label: 'project invoices not fully paid', extra: tsh(data.projectInvoicesOwed.amount), href: '/projects/documents?kind=invoice&status=owed&year=all', icon: FolderKanban },
   ].filter((t) => t.n > 0) : []
   const todoCard = (
     <Card title="To do today" className="mb-5">
