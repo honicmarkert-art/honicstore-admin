@@ -12,11 +12,8 @@ import {
 } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft, FileDown, ImagePlus, Plus, Printer, RotateCcw, Trash2 } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { ArrowLeft, FileDown, ImagePlus, Pencil, Plus, Printer, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/hooks/use-theme"
 import { useToast } from "@/hooks/use-toast"
@@ -106,6 +103,101 @@ function newSection(index: number): ReportSection {
   }
 }
 
+/** Editing right on the document: text looks like the printed page and turns into a field when clicked. */
+const editable =
+  "rounded-[3px] outline-none transition hover:bg-amber-50 hover:ring-1 hover:ring-amber-200 focus:bg-amber-50 focus:ring-2 focus:ring-amber-300 print:hover:bg-transparent print:hover:ring-0"
+
+/** One line of text. `inline` sizes the field to its text (for words inside a sentence). */
+function DocText({
+  value, onChange, edit, className, placeholder, fallback = "—", inline = false, type = "text", label,
+}: {
+  value: string; onChange: (v: string) => void; edit: boolean; className?: string; placeholder?: string
+  fallback?: string; inline?: boolean; type?: "text" | "date"; label: string
+}) {
+  if (!edit) return <>{value || fallback}</>
+  return (
+    <input
+      type={type}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder || label}
+      aria-label={label}
+      title={`${label} (click to change)`}
+      size={inline ? Math.max(4, (value || placeholder || label).length + 1) : undefined}
+      className={cn(editable, "-mx-1 bg-transparent px-1 placeholder:font-normal placeholder:italic placeholder:text-slate-400", inline ? "max-w-full" : "block w-[calc(100%+0.5rem)]", className)}
+    />
+  )
+}
+
+/** Several lines. Shows the formatted text (bold / italic); click it to type. Ctrl+B bold, Ctrl+I italic. */
+function DocArea({
+  value, onChange, edit, className, placeholder, label, markup = true, onKeyDown,
+}: {
+  value: string; onChange: (v: string) => void; edit: boolean; className?: string; placeholder?: string; label: string
+  markup?: boolean; onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void
+}) {
+  const [typing, setTyping] = useState(false)
+  const shown = markup ? renderInlineMarkup(value || "—") : value || "—"
+  if (!edit) return <div className={className}>{shown}</div>
+  if (!typing) {
+    return (
+      <div
+        role="textbox"
+        tabIndex={0}
+        aria-label={label}
+        title={`${label} (click to change)`}
+        onClick={() => setTyping(true)}
+        onFocus={() => setTyping(true)}
+        className={cn(editable, "-mx-1 cursor-text px-1", className)}
+      >
+        {value ? shown : <span className="italic text-slate-400">{placeholder || label}</span>}
+      </div>
+    )
+  }
+  return (
+    <textarea
+      autoFocus
+      value={value}
+      aria-label={label}
+      placeholder={placeholder || label}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={onKeyDown}
+      onBlur={() => setTyping(false)}
+      rows={Math.max(2, value.split("\n").length + 1)}
+      className={cn(editable, "-mx-1 block w-[calc(100%+0.5rem)] resize-none bg-amber-50 px-1 [field-sizing:content] ring-2 ring-amber-300", className)}
+    />
+  )
+}
+
+/** A picture on the document (logo, signature, stamp): click to change it, × to take it off. */
+function DocImage({
+  src, edit, onPick, onClear, className, label, emptyClassName,
+}: {
+  src: string; edit: boolean; onPick: () => void; onClear: () => void; className: string; label: string; emptyClassName?: string
+}) {
+  if (!edit) return src ? <img src={src} alt="" className={className} /> : null
+  return (
+    <span className={cn("group relative inline-block print:hidden", src && "print:inline-block")}>
+      <button type="button" onClick={onPick} title={src ? `Change ${label.toLowerCase()}` : `Add ${label.toLowerCase()}`} className={cn("block rounded", editable)}>
+        {src ? (
+          <img src={src} alt={label} className={className} />
+        ) : (
+          <span className={cn("flex items-center justify-center gap-1 border border-dashed border-slate-300 px-3 py-2 text-[10px] font-semibold text-slate-400", emptyClassName)}>
+            <ImagePlus className="h-3.5 w-3.5" /> {label}
+          </span>
+        )}
+      </button>
+      {src ? (
+        <button type="button" onClick={onClear} aria-label={`Remove ${label.toLowerCase()}`} title={`Remove ${label.toLowerCase()}`}
+          className="absolute -right-2 -top-2 hidden h-5 w-5 place-items-center rounded-full bg-slate-900 text-white shadow group-hover:grid print:!hidden">
+          <X className="h-3 w-3" />
+        </button>
+      ) : null}
+    </span>
+  )
+}
+
+
 export default function TechnicalReportsPage() {
   return (
     <Suspense
@@ -131,6 +223,7 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
   const savedId = searchParams.get("invoiceId") || searchParams.get("reportId")
   const mode = searchParams.get("mode")
   const isPreviewOnly = mode === "preview"
+  const edit = !isPreviewOnly // the document itself is the editor
 
   const defaults = TSP_XRAY_PSU_REPORT
   const [reportNumber, setReportNumber] = useState(defaults.reportNumber)
@@ -660,235 +753,30 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {!isPreviewOnly ? (
-          <Card className={cn("lg:col-span-5", themeClasses.cardBg, themeClasses.cardBorder)}>
-            <CardHeader>
-              <CardTitle className="text-base">{isAgreement ? "Edit agreement" : "Edit report"}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Document no.</label>
-                  <Input value={reportNumber} onChange={(e) => setReportNumber(e.target.value)} />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Date</label>
-                  <Input type="date" value={reportDate} onChange={(e) => setReportDate(e.target.value)} />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Revision</label>
-                  <Input value={documentRevision} onChange={(e) => setDocumentRevision(e.target.value)} />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Confidentiality line</label>
-                  <Input value={confidentiality} onChange={(e) => setConfidentiality(e.target.value)} />
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  {isAgreement ? "Agreement title" : "Report title"}
-                </label>
-                <Input value={reportTitle} onChange={(e) => setReportTitle(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Subject</label>
-                <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  {isAgreement ? "Recitals (background)" : "Problem description (as reported by TSP)"}
-                </label>
-                <Textarea
-                  value={problemDescription}
-                  onChange={(e) => setProblemDescription(e.target.value)}
-                  onKeyDown={(e) => applyMarkupShortcut(e, problemDescription, setProblemDescription)}
-                  rows={3}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  {isAgreement ? "Related invoice / reference" : "Inspection system"}
-                </label>
-                <Input
-                  value={machineName}
-                  onChange={(e) => setMachineName(e.target.value)}
-                  placeholder={isAgreement ? "e.g. INV-2026-S-HCIR-0006" : "e.g. ANDREX SMART 583"}
-                />
-              </div>
-              {isAgreement ? (
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Governing law</label>
-                  <Input
-                    value={application}
-                    onChange={(e) => setApplication(e.target.value)}
-                    placeholder="United Republic of Tanzania"
-                  />
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-muted-foreground">Serial number</label>
-                    <Input value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-muted-foreground">Application</label>
-                    <Input value={application} onChange={(e) => setApplication(e.target.value)} />
-                  </div>
-                </div>
-              )}
+      {!isPreviewOnly ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 print:hidden">
+          <span className="inline-flex items-center gap-1.5 font-semibold"><Pencil className="h-3.5 w-3.5" /> Click any text on the {isAgreement ? "agreement" : "report"} to change it.</span>
+          <span>Ctrl+B bold · Ctrl+I italic · click the logo, signature or stamp to change it.</span>
+        </div>
+      ) : null}
 
-              <div className="space-y-3 rounded-lg border border-border/70 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">Company (From)</p>
-                <Input value={fromName} onChange={(e) => setFromName(e.target.value)} />
-                <Input value={companyTagline} onChange={(e) => setCompanyTagline(e.target.value)} />
-                <Input value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} />
-                <Input value={fromPhone} onChange={(e) => setFromPhone(e.target.value)} />
-                <Input value={companyWebsite} onChange={(e) => setCompanyWebsite(e.target.value)} />
-                <div className="flex flex-wrap gap-2">
-                  <input ref={logoInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
-                  <Button type="button" size="sm" variant="outline" className="gap-1" onClick={() => logoInputRef.current?.click()}>
-                    <ImagePlus className="h-3.5 w-3.5" /> Logo
-                  </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setInvoiceLogo("")} disabled={!invoiceLogo}>
-                    <RotateCcw className="h-3.5 w-3.5" /> Clear
-                  </Button>
-                </div>
-              </div>
+      <input ref={logoInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
+      <input ref={signatureInputRef} type="file" accept="image/*" className="hidden" onChange={handleSignatureUpload} />
+      <input ref={stampInputRef} type="file" accept="image/*" className="hidden" onChange={handleStampUpload} />
 
-              <div className="space-y-3 rounded-lg border border-border/70 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">Prepared for (Client)</p>
-                <Input value={toName} onChange={(e) => setToName(e.target.value)} />
-                <Textarea value={toAddress} onChange={(e) => setToAddress(e.target.value)} rows={4} />
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">Body sections</p>
-                  <Button type="button" size="sm" variant="outline" className="gap-1" onClick={addSection}>
-                    <Plus className="h-3.5 w-3.5" /> Add
-                  </Button>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Use Ctrl+B for bold, Ctrl+I for italic in section body. Problem description sits above — do not repeat it here. Use Document closure once for attachment / approval.
-                </p>
-                {sections.map((sec) => (
-                  <div key={sec.id} className="space-y-2 rounded-lg border border-border/80 bg-muted/20 p-2">
-                    <div className="flex gap-2">
-                      <Input
-                        className="flex-1"
-                        value={sec.title}
-                        onChange={(e) => updateSection(sec.id, { title: e.target.value })}
-                        placeholder="Section title"
-                      />
-                      <Button type="button" size="icon" variant="ghost" onClick={() => removeSection(sec.id)} aria-label="Remove">
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                    <Input
-                      value={sec.status || ""}
-                      onChange={(e) => updateSection(sec.id, { status: e.target.value })}
-                      placeholder='Optional status line, e.g. "Status: Working within specification"'
-                    />
-                    <Textarea
-                      value={sec.body}
-                      onChange={(e) => updateSection(sec.id, { body: e.target.value })}
-                      onKeyDown={(e) =>
-                        applyMarkupShortcut(e, sec.body, (next) => updateSection(sec.id, { body: next }))
-                      }
-                      rows={4}
-                      placeholder="Section body (Ctrl+B bold, Ctrl+I italic)"
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  Document closure (attachment + approval — single block)
-                </label>
-                <Textarea
-                  value={closureNote}
-                  onChange={(e) => setClosureNote(e.target.value)}
-                  onKeyDown={(e) => applyMarkupShortcut(e, closureNote, setClosureNote)}
-                  rows={5}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Prepared by</label>
-                  <Input value={preparedByName} onChange={(e) => setPreparedByName(e.target.value)} />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Title / role</label>
-                  <Input value={preparedByTitle} onChange={(e) => setPreparedByTitle(e.target.value)} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border border-dashed p-2">
-                  <p className="mb-1.5 text-xs text-muted-foreground">Signature</p>
-                  <input ref={signatureInputRef} type="file" accept="image/*" className="hidden" onChange={handleSignatureUpload} />
-                  <div className="flex gap-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => signatureInputRef.current?.click()}>
-                      Upload
-                    </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setSignatureImage("")} disabled={!signatureImage}>
-                      Clear
-                    </Button>
-                  </div>
-                  {signatureImage ? <img src={signatureImage} alt="" className="mt-2 h-12 object-contain" /> : null}
-                </div>
-                <div className="rounded-lg border border-dashed p-2">
-                  <p className="mb-1.5 text-xs text-muted-foreground">Company stamp</p>
-                  <input ref={stampInputRef} type="file" accept="image/*" className="hidden" onChange={handleStampUpload} />
-                  <div className="flex gap-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => stampInputRef.current?.click()}>
-                      Upload
-                    </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setStampImage("")} disabled={!stampImage}>
-                      Clear
-                    </Button>
-                  </div>
-                  {stampImage ? <img src={stampImage} alt="" className="mt-2 h-16 object-contain" /> : null}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2">
-                <Input value={footerPhone} onChange={(e) => setFooterPhone(e.target.value)} placeholder="Footer phone" />
-                <Input value={footerEmail} onChange={(e) => setFooterEmail(e.target.value)} placeholder="Footer email" />
-                <Input value={footerAddress} onChange={(e) => setFooterAddress(e.target.value)} placeholder="Footer address" />
-              </div>
-            </CardContent>
-          </Card>
-        ) : null}
-
-        <Card
-          key={savedId || "new-report"}
-          className={cn("print:shadow-none", isPreviewOnly ? "lg:col-span-12" : "lg:col-span-7", themeClasses.cardBg, themeClasses.cardBorder)}
-        >
-          <CardHeader className="print:hidden">
-            <CardTitle className="text-base">Preview</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className={cn("mx-auto max-w-3xl bg-white text-slate-900 shadow-sm print:max-w-none print:shadow-none", isLoading && "opacity-60")}>
+      <div key={savedId || "new-report"} className="print:shadow-none">
+            <div className={cn("mx-auto max-w-4xl bg-white text-slate-900 shadow-md ring-1 ring-slate-200 print:max-w-none print:shadow-none print:ring-0", isLoading && "opacity-60")}>
               <div className="h-1 w-full" style={{ background: INV.blue }} />
-              <div className="px-6 pt-5 pb-6">
+              <div className="px-5 pt-5 pb-6 sm:px-10 sm:pt-8 sm:pb-10">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex items-center gap-3">
-                    {invoiceLogo ? (
-                      <img src={invoiceLogo} alt="" className="h-14 w-auto max-w-[110px] object-contain" />
-                    ) : (
-                      <div className="flex h-12 w-12 items-center justify-center border border-dashed border-slate-300 text-[9px] text-slate-400">
-                        Logo
-                      </div>
-                    )}
-                    <div>
-                      <p className="text-[15px] font-extrabold tracking-tight">{fromName}</p>
-                      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">{companyTagline}</p>
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <DocImage src={invoiceLogo} edit={edit} label="Logo" onPick={() => logoInputRef.current?.click()} onClear={() => setInvoiceLogo("")}
+                      className="h-14 w-auto max-w-[110px] object-contain" emptyClassName="h-12 w-14" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[15px] font-extrabold tracking-tight"><DocText edit={edit} label="Company name" value={fromName} onChange={setFromName} /></p>
+                      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500"><DocText edit={edit} label="Company tagline" value={companyTagline} onChange={setCompanyTagline} fallback="" /></p>
                       <p className="mt-1 text-[10px] text-slate-500">
-                        {fromEmail} · {fromPhone}
+                        <DocText edit={edit} inline label="Company email" value={fromEmail} onChange={setFromEmail} /> · <DocText edit={edit} inline label="Company phone" value={fromPhone} onChange={setFromPhone} />
                       </p>
                     </div>
                   </div>
@@ -897,9 +785,11 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
                       {isAgreement ? "AGREEMENT" : "TECHNICAL REPORT"}
                     </p>
                     <p className="mt-1 text-[10px] font-semibold text-slate-600">
-                      <a href={websiteHref} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                        {websiteDisplay}
-                      </a>
+                      {edit ? (
+                        <DocText edit inline label="Website" value={companyWebsite} onChange={setCompanyWebsite} className="sm:text-right" />
+                      ) : (
+                        <a href={websiteHref} target="_blank" rel="noopener noreferrer" className="hover:underline">{websiteDisplay}</a>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -907,26 +797,18 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
                 <table className="mt-4 w-full border-collapse text-[11px]">
                   <tbody>
                     <tr>
-                      <td className="w-[22%] border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                        Document no.
+                      <td className="w-[22%] border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Document no.</td>
+                      <td className="border border-slate-300 px-2.5 py-1.5 font-semibold"><DocText edit={edit} label="Document number" value={reportNumber} onChange={setReportNumber} /></td>
+                      <td className="w-[14%] border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Date</td>
+                      <td className="border border-slate-300 px-2.5 py-1.5">
+                        {edit ? <DocText edit type="date" label="Date" value={reportDate} onChange={setReportDate} /> : formatLongDate(reportDate)}
                       </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">{reportNumber}</td>
-                      <td className="w-[14%] border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                        Date
-                      </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5">{formatLongDate(reportDate)}</td>
                     </tr>
                     <tr>
-                      <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                        Revision
-                      </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5">{documentRevision || "Rev. 00"}</td>
-                      <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                        Type
-                      </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5">
-                        {isAgreement ? "Legal agreement" : "Diagnostic &amp; repair"}
-                      </td>
+                      <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Revision</td>
+                      <td className="border border-slate-300 px-2.5 py-1.5"><DocText edit={edit} label="Revision" placeholder="Rev. 00" value={documentRevision} onChange={setDocumentRevision} fallback="Rev. 00" /></td>
+                      <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Type</td>
+                      <td className="border border-slate-300 px-2.5 py-1.5">{isAgreement ? "Legal agreement" : "Diagnostic & repair"}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -934,56 +816,42 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
                 <table className="mt-3 w-full border-collapse text-[11px]">
                   <tbody>
                     <tr>
-                      <td className="w-[28%] border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                        Prepared for
-                      </td>
+                      <td className="w-[28%] border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Prepared for</td>
                       <td className="border border-slate-300 px-2.5 py-1.5">
-                        <p className="font-bold">{toName || "Client"}</p>
-                        {toAddress.trim() ? (
-                          <p className="mt-1 whitespace-pre-line text-[10px] text-slate-500">{toAddress.trim()}</p>
+                        <p className="font-bold"><DocText edit={edit} label="Client name" placeholder="Client name" value={toName} onChange={setToName} fallback="Client" /></p>
+                        {edit || toAddress.trim() ? (
+                          <DocArea edit={edit} markup={false} label="Client address" placeholder="Client address" value={toAddress} onChange={setToAddress} className="mt-1 whitespace-pre-line text-[10px] text-slate-500" />
                         ) : null}
                       </td>
                     </tr>
                     {isAgreement ? (
                       <>
                         <tr>
-                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                            Supplier
-                          </td>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Supplier</td>
                           <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">{fromName}</td>
                         </tr>
                         <tr>
-                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                            Related invoice
-                          </td>
-                          <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">{machineName || "—"}</td>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Related invoice</td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 font-semibold"><DocText edit={edit} label="Related invoice" placeholder="e.g. INV-2026-S-HCIR-0006" value={machineName} onChange={setMachineName} /></td>
                         </tr>
                         <tr>
-                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                            Governing law
-                          </td>
-                          <td className="border border-slate-300 px-2.5 py-1.5">{application || "United Republic of Tanzania"}</td>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Governing law</td>
+                          <td className="border border-slate-300 px-2.5 py-1.5"><DocText edit={edit} label="Governing law" placeholder="United Republic of Tanzania" value={application} onChange={setApplication} fallback="United Republic of Tanzania" /></td>
                         </tr>
                       </>
                     ) : (
                       <>
                         <tr>
-                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                            Inspection system
-                          </td>
-                          <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">{machineName || "—"}</td>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Inspection system</td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 font-semibold"><DocText edit={edit} label="Inspection system" placeholder="e.g. ANDREX SMART 583" value={machineName} onChange={setMachineName} /></td>
                         </tr>
                         <tr>
-                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                            Serial number
-                          </td>
-                          <td className="border border-slate-300 px-2.5 py-1.5">{serialNumber || "—"}</td>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Serial number</td>
+                          <td className="border border-slate-300 px-2.5 py-1.5"><DocText edit={edit} label="Serial number" value={serialNumber} onChange={setSerialNumber} /></td>
                         </tr>
                         <tr>
-                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">
-                            Application
-                          </td>
-                          <td className="border border-slate-300 px-2.5 py-1.5">{application || "—"}</td>
+                          <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-wide text-slate-600">Application</td>
+                          <td className="border border-slate-300 px-2.5 py-1.5"><DocText edit={edit} label="Application" value={application} onChange={setApplication} /></td>
                         </tr>
                       </>
                     )}
@@ -991,89 +859,96 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
                 </table>
 
                 <div className="mt-3 border border-slate-300 px-3 py-2.5">
-                  <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">
-                    {isAgreement ? "Agreement title" : "Subject"}
-                  </p>
+                  <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">{isAgreement ? "Agreement title" : "Subject"}</p>
                   <p className="mt-1 text-sm font-bold text-slate-900">
-                    {isAgreement ? reportTitle || subject || "—" : subject || "—"}
+                    {isAgreement
+                      ? <DocText edit={edit} label="Agreement title" value={reportTitle} onChange={setReportTitle} fallback={subject || "—"} />
+                      : <DocText edit={edit} label="Subject" value={subject} onChange={setSubject} />}
                   </p>
                 </div>
 
                 <div className="mt-2 border border-slate-300 px-3 py-2.5">
-                  <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">
-                    {isAgreement ? "Recitals" : "Problem Description"}
-                  </p>
-                  <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-700">
-                    {renderInlineMarkup(problemDescription || "—")}
-                  </p>
+                  <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">{isAgreement ? "Recitals" : "Problem Description"}</p>
+                  <DocArea edit={edit} label={isAgreement ? "Recitals" : "Problem description"} value={problemDescription} onChange={setProblemDescription}
+                    onKeyDown={(e) => applyMarkupShortcut(e, problemDescription, setProblemDescription)}
+                    className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-700" />
                 </div>
 
-                <h2
-                  className="mt-5 border-b-2 pb-1.5 text-[12px] font-black uppercase tracking-[0.06em] text-slate-900"
-                  style={{ borderColor: INV.blue }}
-                >
-                  {isAgreement ? "Terms of agreement" : reportTitle}
+                <h2 className="mt-5 border-b-2 pb-1.5 text-[12px] font-black uppercase tracking-[0.06em] text-slate-900" style={{ borderColor: INV.blue }}>
+                  {isAgreement ? "Terms of agreement" : <DocText edit={edit} label="Report title" value={reportTitle} onChange={setReportTitle} className="uppercase" />}
                 </h2>
 
                 <div className="mt-4 space-y-0">
-                  {sections.map((sec) => (
-                    <section key={sec.id} className="border-b border-slate-200 py-3.5 last:border-b-0">
-                      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-slate-900">{sec.title}</h3>
-                      {sec.status?.trim() ? (
+                  {sections.map((sec, i) => (
+                    <section key={sec.id} className="group/sec relative border-b border-slate-200 py-3.5 last:border-b-0">
+                      {edit ? (
+                        <button type="button" onClick={() => removeSection(sec.id)} disabled={sections.length < 2} aria-label={`Remove section ${i + 1}`} title="Remove this section"
+                          className="absolute -right-2 top-3 hidden h-7 w-7 place-items-center rounded-lg bg-white text-slate-400 shadow ring-1 ring-slate-200 hover:text-red-600 group-hover/sec:grid disabled:opacity-40 print:!hidden sm:-right-8">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                      <h3 className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-slate-900">
+                        <DocText edit={edit} label="Section title" value={sec.title} onChange={(v) => updateSection(sec.id, { title: v })} className="uppercase" />
+                      </h3>
+                      {edit || sec.status?.trim() ? (
                         <p className="mt-1 text-[11px] font-bold" style={{ color: INV.blue }}>
-                          {sec.status.trim()}
+                          <DocText edit={edit} label="Status line (optional)" placeholder="Status line (optional), e.g. Status: Working within specification" value={sec.status || ""} onChange={(v) => updateSection(sec.id, { status: v })} fallback="" />
                         </p>
                       ) : null}
-                      <p className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-600">
-                        {renderInlineMarkup(sec.body || "—")}
-                      </p>
+                      <DocArea edit={edit} label="Section text" placeholder="Write this section…" value={sec.body} onChange={(v) => updateSection(sec.id, { body: v })}
+                        onKeyDown={(e) => applyMarkupShortcut(e, sec.body, (next) => updateSection(sec.id, { body: next }))}
+                        className="mt-2 whitespace-pre-line text-xs leading-relaxed text-slate-600" />
                     </section>
                   ))}
+                  {edit ? (
+                    <button type="button" onClick={addSection}
+                      className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 py-2 text-xs font-semibold text-slate-500 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 print:hidden">
+                      <Plus className="h-3.5 w-3.5" /> Add section
+                    </button>
+                  ) : null}
                 </div>
 
                 <div className="mt-5 overflow-hidden border border-slate-300">
                   <div className="px-3 py-2 text-[10px] font-extrabold uppercase tracking-[0.1em] text-white" style={{ background: INV.blue }}>
-                    Document closure — attachment &amp; approval
+                    {isAgreement ? "Related documents & acceptance" : "Document closure — attachment & approval"}
                   </div>
-                  <p className="whitespace-pre-line px-3 py-3 text-xs leading-relaxed text-slate-600">
-                    {renderInlineMarkup(closureNote)}
-                  </p>
+                  <div className="px-3 py-3">
+                    <DocArea edit={edit} label="Document closure" value={closureNote} onChange={setClosureNote}
+                      onKeyDown={(e) => applyMarkupShortcut(e, closureNote, setClosureNote)}
+                      className="whitespace-pre-line text-xs leading-relaxed text-slate-600" />
+                  </div>
                 </div>
 
                 <div className="mt-8 grid grid-cols-1 gap-8 sm:grid-cols-2">
                   <div className="border-t border-slate-400 pt-3">
                     <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">Prepared by</p>
-                    <p className="mt-2 font-['Georgia',serif] text-base italic text-slate-700">{preparedByName}</p>
-                    {signatureImage ? (
-                      <img src={signatureImage} alt="" className="mt-2 block h-11 max-w-[150px] object-contain" />
-                    ) : null}
-                    <p className="mt-1 text-xs text-slate-500">{preparedByTitle}</p>
+                    <p className="mt-2 font-['Georgia',serif] text-base italic text-slate-700"><DocText edit={edit} label="Prepared by" value={preparedByName} onChange={setPreparedByName} /></p>
+                    <div className="mt-2">
+                      <DocImage src={signatureImage} edit={edit} label="Signature" onPick={() => signatureInputRef.current?.click()} onClear={() => setSignatureImage("")}
+                        className="block h-11 max-w-[150px] object-contain" />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500"><DocText edit={edit} label="Title / role" value={preparedByTitle} onChange={setPreparedByTitle} fallback="" /></p>
                     <p className="text-xs font-bold text-slate-800">{fromName}</p>
                   </div>
                   <div className="border-t border-slate-400 pt-3 text-left sm:text-right">
                     <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">Company authorisation</p>
-                    {stampImage ? (
-                      <img
-                        src={stampImage}
-                        alt=""
-                        className="mt-3 block h-24 w-auto max-w-[200px] object-contain opacity-95 sm:ml-auto"
-                      />
-                    ) : null}
+                    <div className="mt-3 sm:flex sm:justify-end">
+                      <DocImage src={stampImage} edit={edit} label="Stamp" onPick={() => stampInputRef.current?.click()} onClear={() => setStampImage("")}
+                        className="block h-24 w-auto max-w-[200px] object-contain opacity-95" emptyClassName="h-16 w-32" />
+                    </div>
                   </div>
                 </div>
 
                 <div className="mt-8 border-t-2 pt-3" style={{ borderColor: INV.blue }}>
-                  <div className="flex flex-wrap justify-between gap-2 text-[9px] text-slate-500">
-                    <span>{footerPhone}</span>
-                    <span>{footerEmail}</span>
-                    <span>{footerAddress}</span>
+                  <div className="grid grid-cols-1 gap-1 text-[9px] text-slate-500 sm:grid-cols-3">
+                    <span><DocText edit={edit} label="Footer phone" value={footerPhone} onChange={setFooterPhone} fallback="" /></span>
+                    <span className="sm:text-center"><DocText edit={edit} label="Footer email" value={footerEmail} onChange={setFooterEmail} fallback="" className="sm:text-center" /></span>
+                    <span className="sm:text-right"><DocText edit={edit} label="Footer address" value={footerAddress} onChange={setFooterAddress} fallback="" className="sm:text-right" /></span>
                   </div>
-                  <p className="mt-2 text-[9px] italic text-slate-500">{confidentiality}</p>
+                  <p className="mt-2 text-[9px] italic text-slate-500"><DocText edit={edit} label="Confidentiality line" value={confidentiality} onChange={setConfidentiality} fallback="" /></p>
                 </div>
               </div>
             </div>
-          </CardContent>
-        </Card>
       </div>
     </div>
   )
