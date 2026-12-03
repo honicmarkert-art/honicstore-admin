@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Plus, Printer, Trash2, Sparkles, FileDown, ImagePlus, RotateCcw, Phone, Mail, MapPin, ChevronDown, ArrowLeft } from "lucide-react"
+import { Plus, Printer, Trash2, Sparkles, FileDown, ImagePlus, RotateCcw, Phone, Mail, MapPin, ChevronDown, ArrowLeft, Pencil } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -396,7 +396,7 @@ function SheetField({
     return <span className={cn("whitespace-pre-line", className)}>{value}</span>
   }
   const fieldClass = cn(
-    "sheet-field box-border w-full min-w-0 rounded-sm border-0 bg-transparent p-0 text-inherit shadow-none outline-none ring-0 placeholder:text-slate-400 focus:bg-sky-50 print:bg-transparent",
+    "sheet-field box-border w-full min-w-0 rounded-sm border-0 bg-transparent p-0 text-inherit shadow-none outline-none ring-0 transition placeholder:text-slate-400 hover:bg-amber-50 hover:ring-1 hover:ring-amber-200 focus:bg-amber-50 focus:ring-2 focus:ring-amber-300 print:bg-transparent",
     className
   )
   if (multiline) {
@@ -781,6 +781,7 @@ export default function AdminInvoicesPage({
   const [projectTables, setProjectTables] = useState<InvoiceExtraTables | undefined>(extraTables)
   const [isSavingInvoice, setIsSavingInvoice] = useState(false)
   const [aiBrief, setAiBrief] = useState("")
+  const [aiOpen, setAiOpen] = useState(false)
   const [aiImage, setAiImage] = useState<{ mimeType: string; data: string; preview: string } | null>(null)
   const [aiDragOver, setAiDragOver] = useState(false)
   const [isAiFilling, setIsAiFilling] = useState(false)
@@ -2547,84 +2548,99 @@ export default function AdminInvoicesPage({
           </button>
         </div>
       )}
-      <div className={cn("flex w-full flex-col gap-8 lg:flex-row lg:items-start")}>
+      <div className="flex w-full flex-col gap-4">
         {!isPreviewOnly ? (
-          <aside className="invoice-tools w-full shrink-0 lg:sticky lg:top-6 lg:w-[240px]">
-            {dashboardScope === "project" ? (
-              <div>
-                <p className="px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#184a96]">Project type</p>
-                <select
-                  value={projectCategory}
-                  onChange={(event) => chooseProjectCategory(event.target.value)}
-                  className="h-9 w-full rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-700"
+          <div className="invoice-tools mx-auto w-full max-w-[860px] space-y-3">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <span className="inline-flex items-center gap-1.5 font-semibold"><Pencil className="h-3.5 w-3.5" /> Click any text on the {docLabels.title.toLowerCase()} to change it.</span>
+              <span className="hidden sm:inline">Add lines under the table · change the logo under it.</span>
+              <span className="ml-auto flex flex-wrap items-center gap-2">
+                {dashboardScope === "project" ? (
+                  <label className="inline-flex items-center gap-1.5 font-semibold">
+                    Project type
+                    <select
+                      value={projectCategory}
+                      onChange={(event) => chooseProjectCategory(event.target.value)}
+                      className="h-8 rounded-md border border-amber-200 bg-white px-2 text-xs font-normal text-slate-700"
+                    >
+                      <option value="">Not set</option>
+                      <option value="fyp">FYP projects</option>
+                      <option value="side">Side projects</option>
+                      <option value="research">Researches</option>
+                    </select>
+                  </label>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setAiOpen((open) => !open)}
+                  aria-expanded={aiOpen}
+                  className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 font-semibold", aiOpen ? "bg-[#184a96] text-white" : "bg-white text-[#184a96] ring-1 ring-inset ring-amber-200 hover:bg-blue-50")}
                 >
-                  <option value="">Not set</option>
-                  <option value="fyp">FYP projects</option>
-                  <option value="side">Side projects</option>
-                  <option value="research">Researches</option>
-                </select>
+                  <Sparkles className="h-3.5 w-3.5" /> Fill with Gemini
+                </button>
+              </span>
+            </div>
+            {aiOpen ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                <div className="min-w-0">
+                <Textarea
+                  value={aiBrief}
+                  onChange={(e) => setAiBrief(e.target.value)}
+                  rows={5}
+                  placeholder="Example: Niandikie invoice ya buck converter, 10 res, 10 cap, na wire mita 10."
+                  className="resize-y border-slate-200 bg-white text-sm"
+                />
+                <div
+                  onDragOver={(event) => {
+                    event.preventDefault()
+                    setAiDragOver(true)
+                  }}
+                  onDragLeave={() => setAiDragOver(false)}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    setAiDragOver(false)
+                    const file = event.dataTransfer.files?.[0]
+                    if (file) readAiPhoto(file)
+                  }}
+                  className={cn("mt-2 rounded-md border border-dashed px-2.5 py-3 text-center", aiDragOver ? "border-[#184a96] bg-blue-50" : "border-slate-300 bg-white")}
+                >
+                  {aiImage ? (
+                    <div className="space-y-2">
+                      <img src={aiImage.preview} alt="" className="mx-auto h-20 w-full rounded object-cover" />
+                      <button type="button" className="text-xs font-semibold text-slate-500" onClick={() => setAiImage(null)}>Remove photo</button>
+                    </div>
+                  ) : (
+                    <label className="block cursor-pointer text-xs text-slate-500">
+                      Drop a photo of the list or the parts
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        className="hidden"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0]
+                          if (file) readAiPhoto(file)
+                          event.target.value = ""
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={fillInvoiceFromBrief}
+                  disabled={isAiFilling || (aiBrief.trim().length < 8 && !aiImage)}
+                  className="mt-2 inline-flex items-center gap-2 rounded-md bg-[#184a96] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  {isAiFilling ? "Writing..." : "Fill invoice"}
+                </button>
+                </div>
               </div>
             ) : null}
-
-            <div className={cn(dashboardScope === "project" && "mt-8")}>
-              <p className="px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#184a96]">Gemini</p>
-              <Textarea
-                value={aiBrief}
-                onChange={(e) => setAiBrief(e.target.value)}
-                rows={5}
-                placeholder="Example: Niandikie invoice ya buck converter, 10 res, 10 cap, na wire mita 10."
-                className="resize-y border-slate-200 bg-white text-sm"
-              />
-              <div
-                onDragOver={(event) => {
-                  event.preventDefault()
-                  setAiDragOver(true)
-                }}
-                onDragLeave={() => setAiDragOver(false)}
-                onDrop={(event) => {
-                  event.preventDefault()
-                  setAiDragOver(false)
-                  const file = event.dataTransfer.files?.[0]
-                  if (file) readAiPhoto(file)
-                }}
-                className={cn("mt-2 rounded-md border border-dashed px-2.5 py-3 text-center", aiDragOver ? "border-[#184a96] bg-blue-50" : "border-slate-300 bg-white")}
-              >
-                {aiImage ? (
-                  <div className="space-y-2">
-                    <img src={aiImage.preview} alt="" className="mx-auto h-20 w-full rounded object-cover" />
-                    <button type="button" className="text-xs font-semibold text-slate-500" onClick={() => setAiImage(null)}>Remove photo</button>
-                  </div>
-                ) : (
-                  <label className="block cursor-pointer text-xs text-slate-500">
-                    Drop a photo of the list or the parts
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      className="hidden"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0]
-                        if (file) readAiPhoto(file)
-                        event.target.value = ""
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={fillInvoiceFromBrief}
-                disabled={isAiFilling || (aiBrief.trim().length < 8 && !aiImage)}
-                className="mt-2 flex w-full items-center gap-2 rounded-md bg-[#184a96] px-2.5 py-2 text-left text-sm font-semibold text-white disabled:opacity-50"
-              >
-                <Sparkles className="h-4 w-4" />
-                {isAiFilling ? "Writing..." : "Fill invoice"}
-              </button>
-            </div>
-
-          </aside>
+          </div>
         ) : null}
 
-        <div key={savedInvoiceId || "new-invoice"} className="min-w-0 flex-1">
+        <div key={savedInvoiceId || "new-invoice"} className="min-w-0 w-full">
             <div
               className="relative mx-auto w-full max-w-[860px] overflow-hidden border text-slate-900"
               style={{
@@ -2810,7 +2826,7 @@ export default function AdminInvoicesPage({
                         type="date"
                         value={issueDate}
                         onChange={(e) => handleIssueDateChange(e.target.value)}
-                        className="sheet-field border-0 bg-transparent text-right text-sm text-slate-900 outline-none focus:bg-sky-50"
+                        className="sheet-field border-0 bg-transparent text-right text-sm text-slate-900 outline-none transition hover:bg-amber-50 focus:bg-amber-50 focus:ring-2 focus:ring-amber-300"
                       />
                     )}
                   </p>
@@ -2823,7 +2839,7 @@ export default function AdminInvoicesPage({
                         type="date"
                         value={dueDate}
                         onChange={(e) => setDueDate(e.target.value)}
-                        className="sheet-field border-0 bg-transparent text-right text-xs text-slate-500 outline-none focus:bg-sky-50"
+                        className="sheet-field border-0 bg-transparent text-right text-xs text-slate-500 outline-none transition hover:bg-amber-50 focus:bg-amber-50 focus:ring-2 focus:ring-amber-300"
                       />
                     )}
                   </p>
@@ -2918,7 +2934,7 @@ export default function AdminInvoicesPage({
                                   value={String(item.quantity)}
                                   inputMode="decimal"
                                   onChange={(e) => updateItem(item.id, { quantity: parseQtyInput(e.target.value) })}
-                                  className="sheet-field w-full border-0 bg-transparent text-right text-sm text-slate-700 outline-none focus:bg-sky-50"
+                                  className="sheet-field w-full border-0 bg-transparent text-right text-sm text-slate-700 outline-none transition hover:bg-amber-50 focus:bg-amber-50 focus:ring-2 focus:ring-amber-300"
                                 />
                               )}
                             </td>
@@ -2931,7 +2947,7 @@ export default function AdminInvoicesPage({
                                   inputMode="decimal"
                                   placeholder="0"
                                   onChange={(e) => updateItem(item.id, { unitPrice: parseMoneyInput(e.target.value) })}
-                                  className="sheet-field w-full border-0 bg-transparent text-right text-sm tabular-nums text-slate-700 outline-none focus:bg-sky-50"
+                                  className="sheet-field w-full border-0 bg-transparent text-right text-sm tabular-nums text-slate-700 outline-none transition hover:bg-amber-50 focus:bg-amber-50 focus:ring-2 focus:ring-amber-300"
                                 />
                               )}
                             </td>

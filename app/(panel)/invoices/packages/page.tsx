@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { Pencil } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -642,6 +643,11 @@ export default function PackageInvoicesPage() {
     }
   }
 
+  const ed = "w-full min-w-0 rounded-sm border-0 bg-transparent px-1 -mx-1 outline-none transition placeholder:italic placeholder:text-slate-400 hover:bg-amber-50 hover:ring-1 hover:ring-amber-200 focus:bg-amber-50 focus:ring-2 focus:ring-amber-300"
+  const set = (patch: Partial<NonNullable<typeof draft>>) => draft && setDraft({ ...draft, ...patch })
+  const setMethod = (index: number, patch: Record<string, string>) =>
+    draft && setDraft({ ...draft, paymentMethods: draft.paymentMethods.map((m, i) => (i === index ? { ...m, ...patch } : m)) })
+
   return (
     <div className="mx-auto grid w-full max-w-[1180px] gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className={cn("min-w-0 space-y-3", themeClasses.mainText)}>
@@ -685,6 +691,11 @@ export default function PackageInvoicesPage() {
         {docLoading ? <p className="text-sm text-slate-500">Loading package invoice...</p> : null}
         {!docLoading && !draft ? <p className="text-sm text-slate-500">Choose a package invoice, or start a new one.</p> : null}
         {draft ? (
+          <p className="mb-3 flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+            <Pencil className="h-3.5 w-3.5" /> Click any text on the invoice to change it.
+          </p>
+        ) : null}
+        {draft ? (
           <article className="overflow-hidden rounded-md border border-slate-200 bg-white text-slate-900 shadow-sm">
             <header className="flex flex-col gap-4 px-4 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
@@ -693,9 +704,9 @@ export default function PackageInvoicesPage() {
                   <img src={draft.invoiceLogo} alt="" className="h-14 w-14 shrink-0 object-contain" />
                 ) : null}
                 <div className="min-w-0">
-                  <p className="truncate text-lg font-extrabold">{draft.fromName}</p>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">{draft.companyTagline}</p>
-                  {draft.fromAddress ? <p className="mt-1 whitespace-pre-line text-xs leading-5 text-slate-500">{draft.fromAddress}</p> : null}
+                  <input aria-label="Company name" value={draft.fromName} onChange={(e) => set({ fromName: e.target.value })} placeholder="Company name" className={cn(ed, "block text-lg font-extrabold")} />
+                  <input aria-label="Tagline" value={draft.companyTagline} onChange={(e) => set({ companyTagline: e.target.value })} placeholder="Tagline" className={cn(ed, "block text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500")} />
+                  <textarea aria-label="Company address" value={draft.fromAddress} onChange={(e) => set({ fromAddress: e.target.value })} placeholder="Office address" rows={Math.max(1, draft.fromAddress.split("\n").length)} className={cn(ed, "mt-1 block resize-none text-xs leading-5 text-slate-500 [field-sizing:content]")} />
                 </div>
               </div>
               <div className="sm:text-right">
@@ -718,36 +729,36 @@ export default function PackageInvoicesPage() {
                   value={draft.clientName}
                   onChange={(event) => setDraft({ ...draft, clientName: event.target.value })}
                   placeholder="Client name"
-                  className="mt-1 h-auto border-0 bg-transparent px-0 text-xl font-extrabold shadow-none focus-visible:ring-0"
+                  className="mt-1 h-auto border-0 bg-transparent px-0 text-xl font-extrabold shadow-none transition hover:bg-amber-50 focus-visible:bg-amber-50 focus-visible:ring-2 focus-visible:ring-amber-300"
                 />
                 <Input
                   value={draft.clientEmail}
                   onChange={(event) => setDraft({ ...draft, clientEmail: event.target.value })}
                   placeholder="Email, if you have it"
-                  className="h-8 border-0 bg-transparent px-0 text-sm text-slate-600 shadow-none focus-visible:ring-0"
+                  className="h-8 border-0 bg-transparent px-0 text-sm text-slate-600 shadow-none transition hover:bg-amber-50 focus-visible:bg-amber-50 focus-visible:ring-2 focus-visible:ring-amber-300"
                 />
                 <Input
                   value={draft.clientPhone}
                   onChange={(event) => setDraft({ ...draft, clientPhone: event.target.value })}
                   placeholder="Phone, if you have it"
-                  className="h-8 border-0 bg-transparent px-0 text-sm text-slate-600 shadow-none focus-visible:ring-0"
+                  className="h-8 border-0 bg-transparent px-0 text-sm text-slate-600 shadow-none transition hover:bg-amber-50 focus-visible:bg-amber-50 focus-visible:ring-2 focus-visible:ring-amber-300"
                 />
                 <Textarea
                   value={draft.clientAddress}
                   onChange={(event) => setDraft({ ...draft, clientAddress: event.target.value })}
                   placeholder="Address, if you have it"
                   rows={2}
-                  className="min-h-0 resize-none border-0 bg-transparent px-0 text-sm text-slate-600 shadow-none focus-visible:ring-0"
+                  className="min-h-0 resize-none border-0 bg-transparent px-0 text-sm text-slate-600 shadow-none transition hover:bg-amber-50 focus-visible:bg-amber-50 focus-visible:ring-2 focus-visible:ring-amber-300"
                 />
               </div>
               <div className="text-sm text-slate-600 md:text-right">
                 <label className="block">
                   <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Issued</span>
-                  <Input type="date" value={draft.issueDate} onChange={(event) => setDraft({ ...draft, issueDate: event.target.value })} className="md:ml-auto md:w-40" />
+                  <input type="date" value={draft.issueDate} onChange={(event) => set({ issueDate: event.target.value })} className={cn(ed, "block w-auto md:ml-auto md:text-right")} />
                 </label>
                 <label className="mt-2 block">
                   <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Due</span>
-                  <Input type="date" value={draft.dueDate} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} className="md:ml-auto md:w-40" />
+                  <input type="date" value={draft.dueDate} onChange={(event) => set({ dueDate: event.target.value })} className={cn(ed, "block w-auto md:ml-auto md:text-right")} />
                 </label>
               </div>
             </div>
@@ -765,7 +776,7 @@ export default function PackageInvoicesPage() {
                         value={block.name}
                         onChange={(event) => updateBlock(block.id, { name: event.target.value })}
                         placeholder="Package name"
-                        className="mt-1 h-auto border-0 bg-transparent px-0 text-lg font-bold shadow-none focus-visible:ring-0"
+                        className="mt-1 h-auto border-0 bg-transparent px-0 text-lg font-bold shadow-none transition hover:bg-amber-50 focus-visible:bg-amber-50 focus-visible:ring-2 focus-visible:ring-amber-300"
                       />
                     </div>
                     <div className="shrink-0 sm:text-right">
@@ -773,26 +784,18 @@ export default function PackageInvoicesPage() {
                         {block.quantity === 1 ? "" : `${block.quantity} × `}
                         {draft.currency} {money(lineAmount(block))}
                       </p>
-                      <div className="mt-2 flex flex-wrap gap-2 sm:justify-end">
-                        <label className="text-xs text-slate-500">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 sm:justify-end">
+                        <label className="inline-flex items-center gap-1">
                           Qty
-                          <Input
-                            type="number"
-                            min={1}
-                            value={block.quantity}
+                          <input type="number" min={1} value={block.quantity} aria-label="Quantity"
                             onChange={(event) => updateBlock(block.id, { quantity: Math.max(1, Number(event.target.value) || 1) })}
-                            className="ml-1 h-8 w-16"
-                          />
+                            className={cn(ed, "mx-0 w-14 text-right font-semibold text-slate-800")} />
                         </label>
-                        <label className="text-xs text-slate-500">
+                        <label className="inline-flex items-center gap-1">
                           Price
-                          <Input
-                            type="number"
-                            min={0}
-                            value={block.unitPrice}
+                          <input type="number" min={0} value={block.unitPrice} aria-label="Price"
                             onChange={(event) => updateBlock(block.id, { unitPrice: Math.max(0, Number(event.target.value) || 0) })}
-                            className="ml-1 h-8 w-32"
-                          />
+                            className={cn(ed, "mx-0 w-28 text-right font-semibold text-slate-800")} />
                         </label>
                       </div>
                     </div>
@@ -808,7 +811,7 @@ export default function PackageInvoicesPage() {
                           value={offer}
                           onChange={(event) => updateOffer(block.id, offerIndex, event.target.value)}
                           placeholder="What this package includes"
-                          className="h-8 min-w-0 flex-1 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+                          className="h-8 min-w-0 flex-1 border-0 bg-transparent px-0 shadow-none transition hover:bg-amber-50 focus-visible:bg-amber-50 focus-visible:ring-2 focus-visible:ring-amber-300"
                         />
                         <Button type="button" variant="ghost" size="sm" onClick={() => removeOffer(block.id, offerIndex)}>
                           Remove
@@ -830,27 +833,21 @@ export default function PackageInvoicesPage() {
                 <div className="mt-3 space-y-3">
                   {charges.map((block) => (
                     <div key={block.id} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <Input
+                      <input
                         value={block.name}
+                        aria-label="Charge name"
                         onChange={(event) => updateBlock(block.id, { name: event.target.value })}
                         placeholder="Charge name"
-                        className="h-9 min-w-0 flex-1"
+                        className={cn(ed, "mx-0 flex-1 py-1 text-sm font-semibold")}
                       />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Input
-                          type="number"
-                          min={1}
-                          value={block.quantity}
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <input type="number" min={1} value={block.quantity} aria-label="Quantity"
                           onChange={(event) => updateBlock(block.id, { quantity: Math.max(1, Number(event.target.value) || 1) })}
-                          className="h-9 w-16"
-                        />
-                        <Input
-                          type="number"
-                          min={0}
-                          value={block.unitPrice}
+                          className={cn(ed, "mx-0 w-14 py-1 text-right text-sm")} />
+                        ×
+                        <input type="number" min={0} value={block.unitPrice} aria-label="Price"
                           onChange={(event) => updateBlock(block.id, { unitPrice: Math.max(0, Number(event.target.value) || 0) })}
-                          className="h-9 w-32"
-                        />
+                          className={cn(ed, "mx-0 w-28 py-1 text-right text-sm")} />
                         <p className="text-sm font-bold">{draft.currency} {money(lineAmount(block))}</p>
                         <Button type="button" variant="ghost" size="sm" onClick={() => removeBlock(block.id)}>Remove</Button>
                       </div>
@@ -877,10 +874,10 @@ export default function PackageInvoicesPage() {
               <div className="mt-5 space-y-3 border-l-4 pl-3" style={{ borderColor: BLUE }}>
                 {draft.paymentMethods.map((method, index) => (
                   <div key={method.id || index} className="text-sm">
-                    {method.title ? <p className="text-[11px] font-extrabold uppercase tracking-wide">{method.title}</p> : null}
-                    {method.accountName ? <p>Account name: {method.accountName}</p> : null}
-                    {method.bank ? <p>Bank: {method.bank}</p> : null}
-                    {method.account ? <p>Account: {method.account}</p> : null}
+                    <input aria-label="Payment method" value={method.title || ""} onChange={(e) => setMethod(index, { title: e.target.value })} placeholder="Payment method" className={cn(ed, "block text-[11px] font-extrabold uppercase tracking-wide")} />
+                    <label className="flex items-center gap-1">Account name: <input aria-label="Account name" value={method.accountName || ""} onChange={(e) => setMethod(index, { accountName: e.target.value })} className={cn(ed, "mx-0")} /></label>
+                    <label className="flex items-center gap-1">Bank: <input aria-label="Bank" value={method.bank || ""} onChange={(e) => setMethod(index, { bank: e.target.value })} className={cn(ed, "mx-0")} /></label>
+                    <label className="flex items-center gap-1">Account: <input aria-label="Account" value={method.account || ""} onChange={(e) => setMethod(index, { account: e.target.value })} className={cn(ed, "mx-0")} /></label>
                   </div>
                 ))}
               </div>
@@ -888,17 +885,17 @@ export default function PackageInvoicesPage() {
 
             <footer className="grid gap-6 border-t border-slate-200 px-4 py-5 sm:px-6 md:grid-cols-[minmax(0,1fr)_200px]">
               <div className="text-sm text-slate-600">
-                <p className="font-bold text-slate-900">{draft.thankYouLine}</p>
+                <input aria-label="Thank-you line" value={draft.thankYouLine} onChange={(e) => set({ thankYouLine: e.target.value })} placeholder="Thank-you line" className={cn(ed, "block font-bold text-slate-900")} />
                 <p className="mt-2 text-[11px] font-extrabold uppercase tracking-wide text-slate-900">Terms</p>
-                <p className="mt-1 whitespace-pre-line">{draft.termsText}</p>
+                <textarea aria-label="Terms" value={draft.termsText} onChange={(e) => set({ termsText: e.target.value })} placeholder="Terms" rows={Math.max(2, draft.termsText.split("\n").length)} className={cn(ed, "mt-1 block resize-none [field-sizing:content]")} />
               </div>
               <div className="md:text-right">
                 {draft.signatureImage ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={draft.signatureImage} alt="" className="mb-2 ml-auto max-h-16 max-w-[160px] object-contain" />
                 ) : null}
-                <p className="font-serif text-lg italic">{draft.signerName}</p>
-                <p className="text-xs text-slate-500">{draft.signerTitle}</p>
+                <input aria-label="Signed by" value={draft.signerName} onChange={(e) => set({ signerName: e.target.value })} placeholder="Signed by" className={cn(ed, "block font-serif text-lg italic md:text-right")} />
+                <input aria-label="Signer title" value={draft.signerTitle} onChange={(e) => set({ signerTitle: e.target.value })} placeholder="Title" className={cn(ed, "block text-xs text-slate-500 md:text-right")} />
                 {draft.id ? (
                   <Link href={`/invoices?invoiceId=${draft.id}&mode=edit`} className="mt-3 inline-block text-xs text-slate-500 underline">
                     Open in Invoice Studio
@@ -907,9 +904,9 @@ export default function PackageInvoicesPage() {
               </div>
             </footer>
             <div className="flex flex-col gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:justify-between sm:px-6">
-              <span>{draft.footerPhone}</span>
-              <span>{draft.footerEmail}</span>
-              <span className="sm:max-w-[40%] sm:text-right">{draft.footerAddress}</span>
+              <input aria-label="Footer phone" value={draft.footerPhone} onChange={(e) => set({ footerPhone: e.target.value })} placeholder="Phone" className={cn(ed, "mx-0 sm:w-auto sm:flex-1")} />
+              <input aria-label="Footer email" value={draft.footerEmail} onChange={(e) => set({ footerEmail: e.target.value })} placeholder="Email" className={cn(ed, "mx-0 sm:w-auto sm:flex-1 sm:text-center")} />
+              <input aria-label="Footer address" value={draft.footerAddress} onChange={(e) => set({ footerAddress: e.target.value })} placeholder="Address" className={cn(ed, "mx-0 sm:w-auto sm:flex-[1.4] sm:text-right")} />
             </div>
           </article>
         ) : null}
