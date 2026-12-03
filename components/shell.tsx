@@ -10,11 +10,31 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Toaster } from '@/components/toaster'
 import { RoleProvider } from '@/components/role'
 import { GlobalSearch } from '@/components/global-search'
+import { clearAdminCache } from '@/components/kit'
 import { ownerOnlyPage, roleLabel, type AdminRole } from '@/lib/roles'
 import {
-  BarChart3, Boxes, Plane, ExternalLink, FileText, FolderKanban, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
+  ArrowLeft, BarChart3, Boxes, Plane, ExternalLink, FileText, FolderKanban, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
   MessageSquare, Package, PiggyBank, Receipt, ShieldCheck, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
 } from 'lucide-react'
+
+/** Back: the page you came from in the admin; opened directly, it goes one level up instead. */
+function BackButton() {
+  const pathname = usePathname()
+  const router = useRouter()
+  const steps = useRef(0) // admin pages visited in this tab since it opened
+  useEffect(() => { steps.current += 1 }, [pathname])
+  if (pathname === '/') return null
+  const goBack = () => {
+    if (steps.current > 1 && window.history.length > 1) router.back()
+    else router.push(pathname.split('/').slice(0, -1).join('/') || '/')
+  }
+  return (
+    <button type="button" onClick={goBack} aria-label="Back" title="Back"
+      className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl px-2.5 text-sm font-semibold text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-100 hover:text-slate-900">
+      <ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">Back</span>
+    </button>
+  )
+}
 
 // `also`: other paths that light up the same menu entry (sections with tabs)
 const NAV: { group: string; items: { href: string; label: string; icon: React.ElementType; also?: string[] }[] }[] = [
@@ -76,6 +96,7 @@ export function AdminShell({ name, email, role, children }: { name: string; emai
   }, [pathname])
 
   const signOut = useCallback(async (reason?: string) => {
+    clearAdminCache()
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => null)
     router.replace(`/login${reason ? `?reason=${reason}` : ''}`)
   }, [router])
@@ -157,6 +178,7 @@ export function AdminShell({ name, email, role, children }: { name: string; emai
       <div className="lg:pl-64">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur sm:px-6">
           <button onClick={() => setOpen(true)} aria-label="Open menu" className="grid h-10 w-10 place-items-center rounded-xl hover:bg-slate-100 lg:hidden"><Menu className="h-5 w-5" /></button>
+          <BackButton />
           <GlobalSearch />
           <div className="ml-auto flex items-center gap-2">
             <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" className="hidden items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 sm:inline-flex">View shop <ExternalLink className="h-3.5 w-3.5" /></a>

@@ -17,34 +17,96 @@ export const ago = (iso?: string | null) => {
 }
 
 function toLogin() {
+  clearAdminCache()
   if (typeof window !== 'undefined') window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`
 }
 
-/** GET JSON from /api/*; null url = don't load. */
+/**
+ * Page cache: the last answer of every /api/* address opened in this tab, kept in memory and in
+ * sessionStorage (gone when the tab closes, cleared on sign-out). A page opened again shows it at once,
+ * then asks the server quietly and redraws only if something changed.
+ */
+type Cached = { body: string; data: unknown }
+const memCache = new Map<string, Cached>()
+const STORE = 'honic-admin-cache:'
+const MAX_ENTRIES = 150
+const MAX_STORED = 400_000 // characters; bigger answers stay in memory only
+function readCache(url: string, withStorage: boolean): Cached | null {
+  const m = memCache.get(url)
+  if (m || !withStorage || typeof window === 'undefined') return m || null
+  try {
+    const body = window.sessionStorage.getItem(STORE + url)
+    if (!body) return null
+    const e = { body, data: JSON.parse(body) }
+    memCache.set(url, e)
+    return e
+  } catch { return null }
+}
+function writeCache(url: string, e: Cached) {
+  memCache.delete(url); memCache.set(url, e)
+  if (memCache.size > MAX_ENTRIES) memCache.delete(memCache.keys().next().value as string)
+  if (typeof window === 'undefined') return
+  try {
+    if (e.body.length <= MAX_STORED) window.sessionStorage.setItem(STORE + url, e.body)
+    else window.sessionStorage.removeItem(STORE + url)
+  } catch {
+    // storage full: start the stored copy again from empty; memory still has everything
+    try { for (const k of Object.keys(window.sessionStorage)) if (k.startsWith(STORE)) window.sessionStorage.removeItem(k) } catch { /* not available */ }
+  }
+}
+/** Forget every cached page (sign-out, or the session ended). */
+export function clearAdminCache() {
+  memCache.clear()
+  if (typeof window === 'undefined') return
+  try { for (const k of Object.keys(window.sessionStorage)) if (k.startsWith(STORE)) window.sessionStorage.removeItem(k) } catch { /* not available */ }
+}
+
+/**
+ * GET JSON from /api/*; null url = don't load. Shows the cached answer at once when there is one
+ * (loading stays false), then checks the server; refreshing is true while that check runs.
+ */
 export function useAdmin<T>(url: string | null) {
-  const [data, setData] = useState<T | null>(null)
+  // memory only on the first render (sessionStorage is read after it, so server and browser agree)
+  const [data, setDataState] = useState<T | null>(() => (url ? ((readCache(url, false)?.data as T) ?? null) : null))
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(!!url)
+  const [loading, setLoading] = useState(() => !!url && !readCache(url, false))
+  const [refreshing, setRefreshing] = useState(false)
   const seq = useRef(0)
+  const shown = useRef<string | null>(null) // body of the answer on screen
   const load = useCallback(async () => {
     if (!url) return
     const n = ++seq.current
-    setLoading(true)
+    const cached = readCache(url, true)
+    if (cached && shown.current !== cached.body) { shown.current = cached.body; setDataState(cached.data as T); setError(null) }
+    setLoading(!cached)
+    setRefreshing(true)
     try {
       const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' })
       if (res.status === 401) return toLogin()
-      const d = await res.json().catch(() => ({}))
+      const body = await res.text()
       if (n !== seq.current) return
-      if (!res.ok) throw new Error(d.error || 'Could not load')
-      setData(d); setError(null)
+      let d: Record<string, unknown> = {}
+      try { d = JSON.parse(body) } catch { /* not JSON */ }
+      if (!res.ok) throw new Error((d.error as string) || 'Could not load')
+      writeCache(url, { body, data: d })
+      if (shown.current !== body) { shown.current = body; setDataState(d as T) } // unchanged: no redraw
+      setError(null)
     } catch (e) {
       if (n === seq.current) setError(e instanceof Error ? e.message : 'Could not load')
     } finally {
-      if (n === seq.current) setLoading(false)
+      if (n === seq.current) { setLoading(false); setRefreshing(false) }
     }
   }, [url])
   useEffect(() => { load() }, [load]) // eslint-disable-line react-hooks/set-state-in-effect -- loads when the url changes
-  return { data, error, loading, reload: load, setData }
+  // a page that changes its own copy (after saving) also updates the cache, so going back shows it
+  const setData = useCallback((next: T | null | ((prev: T | null) => T | null)) => {
+    setDataState((prev) => {
+      const v = typeof next === 'function' ? (next as (p: T | null) => T | null)(prev) : next
+      if (url && v != null) { const body = JSON.stringify(v); shown.current = body; writeCache(url, { body, data: v }) }
+      return v
+    })
+  }, [url])
+  return { data, error, loading, refreshing, reload: load, setData }
 }
 
 /** POST / PATCH / DELETE JSON (or FormData) to /api/*; throws with the server's message. */

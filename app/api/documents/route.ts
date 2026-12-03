@@ -8,7 +8,8 @@ export const runtime = 'nodejs'
 const PAGE = 40
 
 /**
- * GET /api/documents?kind=&scope=main|project|all&status=all|owed|paid|valid|expired|hidden|void&q=&year=&page=
+ * GET /api/documents?kind=&scope=main|project|all&status=all|owed|paid|valid|expired|hidden|void&confirm=all|confirmed|prepared&q=&year=&page=
+ * confirm: invoices the client confirmed, or only prepared and waiting for confirmation (invoices only).
  * Every document in one list. Paid amounts come from document_payments. Totals leave out hidden and
  * void documents, and count money only on invoices (quotations, delivery notes and reports have none).
  * year: a project year (Sep–Oct) for Honic Projects, a calendar year for the shop.
@@ -28,13 +29,14 @@ export const GET = withAdmin(async ({ db, request }) => {
   const kind = sp.get('kind')
   const scope = sp.get('scope') === 'project' ? 'project' : sp.get('scope') === 'main' ? 'main' : 'all'
   const status = (['owed', 'paid', 'valid', 'expired', 'hidden', 'void'] as const).find((s) => s === sp.get('status')) || 'all'
+  const confirm = sp.get('confirm') === 'confirmed' ? 'confirmed' : sp.get('confirm') === 'prepared' ? 'prepared' : 'all'
   const q = (sp.get('q') || '').trim().slice(0, 80)
   const year = /^\d{4}$/.test(sp.get('year') || '') ? Number(sp.get('year')) : null
   const page = Math.max(1, Number(sp.get('page')) || 1)
   if (kind && kind !== 'all' && !isKind(kind)) return adminError('Unknown document type')
 
   let query = db.from('invoices')
-    .select('id, invoice_number, client_name, issue_date, due_date, grand_total, created_at, updated_at, document_kind, dashboard_scope, is_void, is_hidden, category:payload->>projectCategory, void_reason:payload->>voidReason, items:payload->items')
+    .select('id, invoice_number, client_name, issue_date, due_date, grand_total, created_at, updated_at, document_kind, dashboard_scope, is_void, is_hidden, category:payload->>projectCategory, void_reason:payload->>voidReason, confirmed_flag:payload->>confirmed, confirmed_at:payload->>confirmedAt, items:payload->items')
     .eq('is_usage_record', false)
     .order('created_at', { ascending: false })
     .limit(3000)
@@ -65,7 +67,7 @@ export const GET = withAdmin(async ({ db, request }) => {
     for (const p of pays || []) paid.set(p.invoice_id as string, (paid.get(p.invoice_id as string) || 0) + Number(p.amount || 0))
   }
   const day = today()
-  const everyKind = inYear.map(({ items, ...r }) => {
+  const everyKind = inYear.map(({ items, confirmed_flag, ...r }) => {
     const total = Number(r.grand_total || 0)
     const isInvoice = r.document_kind === 'invoice'
     const p = isInvoice ? Math.min(total, paid.get(r.id as string) || 0) : 0
@@ -75,6 +77,7 @@ export const GET = withAdmin(async ({ db, request }) => {
     return {
       ...r, total, paid: p, due: isInvoice ? Math.max(0, total - p) : 0,
       lines: list.length, pieces,
+      confirmed: isInvoice && String(confirmed_flag) === 'true',
       valid_until: validUntil,
       expired: r.document_kind === 'quotation' && !!validUntil && validUntil < day,
     }
@@ -92,7 +95,16 @@ export const GET = withAdmin(async ({ db, request }) => {
       thisMonth: list.filter((r) => String(r.issue_date || r.created_at || '').startsWith(monthStart)).length,
     }]
   }))
-  const withMoney = kind && kind !== 'all' ? everyKind.filter((r) => r.document_kind === kind) : everyKind
+  const ofKind = kind && kind !== 'all' ? everyKind.filter((r) => r.document_kind === kind) : everyKind
+  // confirmed / prepared narrows the list to invoices; the invoice summary counts both before it
+  const invoicesOfKind = ofKind.filter((r) => r.document_kind === 'invoice' && !r.is_void && !r.is_hidden)
+  const confirmation = {
+    confirmedCount: invoicesOfKind.filter((r) => r.confirmed).length,
+    confirmed: invoicesOfKind.filter((r) => r.confirmed).reduce((n, r) => n + r.total, 0),
+    preparedCount: invoicesOfKind.filter((r) => !r.confirmed).length,
+    prepared: invoicesOfKind.filter((r) => !r.confirmed).reduce((n, r) => n + r.total, 0),
+  }
+  const withMoney = confirm === 'all' ? ofKind : ofKind.filter((r) => r.document_kind === 'invoice' && (confirm === 'confirmed' ? r.confirmed : !r.confirmed))
   const counted = withMoney.filter((r) => !r.is_void && !r.is_hidden)
   const money = counted.filter((r) => r.document_kind === 'invoice')
   const sum = (list: typeof counted, k: 'total' | 'paid' | 'due' | 'pieces' | 'lines') => list.reduce((n, r) => n + r[k], 0)
@@ -122,6 +134,7 @@ export const GET = withAdmin(async ({ db, request }) => {
     },
     deliveryNotes: { total: sum(notes, 'total'), lines: sum(notes, 'lines'), pieces: sum(notes, 'pieces') },
     byKind,
+    confirmation,
   }
 
   const rows = status === 'void' ? withMoney.filter((r) => r.is_void)

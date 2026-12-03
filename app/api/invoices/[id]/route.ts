@@ -19,13 +19,15 @@ const patchSchema = z.object({
   paymentNote: z.string().optional(),
   paymentEntry: z
     .object({
-      date: z.string().regex(/^d{4}-d{2}-d{2}$/, "Use a date like 2026-11-27"),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-11-27"),
       amount: z.coerce.number().positive().max(100_000_000_000),
       note: z.string().max(300).optional(),
     })
     .optional(),
   removePaymentRecordId: z.string().max(80).optional(),
   hiddenFromList: z.boolean().optional(),
+  /** the client confirmed the invoice (otherwise it is only prepared) */
+  confirmed: z.boolean().optional(),
   projectCategory: z.enum(["fyp", "side", "research", ""]).optional(),
 })
 
@@ -105,6 +107,7 @@ export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, use
         note: patch.paymentNote ?? payments.note ?? "",
       },
       ...(patch.hiddenFromList !== undefined ? { hiddenFromList: patch.hiddenFromList } : {}),
+      ...(patch.confirmed !== undefined ? { confirmed: patch.confirmed, confirmedAt: patch.confirmed ? new Date().toISOString() : null, confirmedBy: patch.confirmed ? user.id : null } : {}),
       ...(patch.projectCategory !== undefined ? { projectCategory: patch.projectCategory } : {}),
     }
     if (patch.projectCategory && ["fyp", "side", "research"].includes(patch.projectCategory)) {
@@ -127,7 +130,7 @@ export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, use
 
     const { data, error } = await supabase.from(INVOICES_TABLE).update(update).eq("id", id).select("*").single()
     if (error) return NextResponse.json({ error: "Failed to update invoice", details: error.message }, { status: 500 })
-    await audit(patch.paymentEntry ? "DOCUMENT_PAYMENT_RECORDED" : patch.removePaymentRecordId ? "DOCUMENT_PAYMENT_REMOVED" : "DOCUMENT_UPDATED", { resourceType: "invoice", resourceId: id, number: data?.invoice_number, fields: Object.keys(patch), ...(patch.paymentEntry ? { amount: patch.paymentEntry.amount } : {}) })
+    await audit(patch.paymentEntry ? "DOCUMENT_PAYMENT_RECORDED" : patch.removePaymentRecordId ? "DOCUMENT_PAYMENT_REMOVED" : patch.confirmed !== undefined ? (patch.confirmed ? "DOCUMENT_CONFIRMED" : "DOCUMENT_UNCONFIRMED") : "DOCUMENT_UPDATED", { resourceType: "invoice", resourceId: id, number: data?.invoice_number, fields: Object.keys(patch), ...(patch.paymentEntry ? { amount: patch.paymentEntry.amount } : {}) })
     clearInvoiceReadCache()
     return NextResponse.json({ success: true, invoice: data })
   } catch (error: any) {
@@ -136,6 +139,8 @@ export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, use
 })
 
 /**
+ * DELETE /api/invoices/[id]?erase=1 -> delete the document for good (owner only). Refused while it has
+ * payments recorded: remove them on its Payments page first, so no money record is lost.
  * DELETE /api/invoices/[id] -> VOID the document (never erased). It stays in the records marked void,
  * keeps its number (no gaps in the sequence), stops counting in totals and can no longer be edited.
  */
@@ -145,6 +150,18 @@ export const DELETE = withAdmin<{ id: string }>(async ({ db, params, user, audit
     if (!UUID.test(id)) return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
     const supabase = db
     const reason = String(request.nextUrl.searchParams.get("reason") || "").trim().slice(0, 200)
+
+    if (request.nextUrl.searchParams.get("erase") === "1") {
+      const { data: doc } = await supabase.from(INVOICES_TABLE).select("invoice_number, client_name, grand_total, document_kind, dashboard_scope").eq("id", id).maybeSingle()
+      if (!doc) return NextResponse.json({ error: "Document not found" }, { status: 404 })
+      const { count } = await supabase.from("document_payments").select("id", { count: "exact", head: true }).eq("invoice_id", id)
+      if (count) return NextResponse.json({ error: `${doc.invoice_number || "This invoice"} has ${count} payment${count === 1 ? "" : "s"} recorded. Remove them on its Payments page first, then delete it.` }, { status: 409 })
+      const { error } = await supabase.from(INVOICES_TABLE).delete().eq("id", id)
+      if (error) return NextResponse.json({ error: "Failed to delete the document", details: error.message }, { status: 500 })
+      await audit("DOCUMENT_DELETED", { resourceType: "invoice", resourceId: id, number: doc.invoice_number, client: doc.client_name, total: doc.grand_total, kind: doc.document_kind, scope: doc.dashboard_scope })
+      clearInvoiceReadCache()
+      return NextResponse.json({ success: true, deleted: true })
+    }
 
     const { data: doc } = await supabase.from(INVOICES_TABLE).select("invoice_number, client_name, grand_total, payload").eq("id", id).maybeSingle()
     if (!doc) return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
