@@ -5,36 +5,13 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { PiggyBank, ShoppingBag, TriangleAlert, Truck, Wallet } from 'lucide-react'
 import { Badge, Btn, Empty, Notice, PageHeader, Pager, Stat, card, input, send, tsh, useAdmin } from '@/components/kit'
+import { BuyingPrice } from '@/components/buying-price'
 import { CounterTabs } from '@/components/counter-tabs'
 import { TransportDrawer } from '@/components/transport-drawer'
 import type { CostRow } from '@/lib/shop-money'
 
 const PAGE = 50
-const COLS = 'xl:grid-cols-[minmax(0,1fr)_120px_90px_100px_100px_110px_120px]'
-
-/** Saves when you leave the box or press Enter (Enter also moves to the next product). */
-function BuyingPrice({ p, onSave }: { p: CostRow; onSave: (buying: number | null) => Promise<void> }) {
-  const [text, setText] = useState<string | null>(null) // null = not being edited
-  const value = text ?? (p.buying == null ? '' : String(Math.round(p.buying)))
-  const commit = () => {
-    if (text == null) return
-    const n = text === '' ? null : Number(text)
-    setText(null)
-    if (n !== (p.buying == null ? null : Math.round(p.buying)) || (p.estimated && n != null)) onSave(n)
-  }
-  return (
-    <input inputMode="numeric" data-buying value={value ? Number(value).toLocaleString('en-US') : value} placeholder="Add" aria-label={`Buying price of ${p.name}`}
-      onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 9))} onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') setText(null)
-        if (e.key !== 'Enter') return
-        const all = [...document.querySelectorAll<HTMLInputElement>('[data-buying]')]
-        const next = all[all.indexOf(e.currentTarget) + 1]
-        if (next) { next.focus(); next.select() } else e.currentTarget.blur()
-      }}
-      className={`${input} !px-2.5 !py-1.5 text-right font-semibold tabular-nums ${p.buying == null ? 'border-orange-300 bg-orange-50' : ''}`} />
-  )
-}
+const COLS = 'xl:grid-cols-[minmax(0,1fr)_120px_100px_100px_110px_120px]'
 
 export default function CostsPage() {
   const { data, error, loading, reload, setData } = useAdmin<{ products: CostRow[] }>('/api/shop-money/costs')
@@ -97,7 +74,7 @@ export default function CostsPage() {
           <section className={card}>
             <div className={`flex items-center gap-3 border-b border-slate-100 px-4 py-3 text-xs font-semibold text-slate-500 xl:grid ${COLS}`}>
               <label className="flex items-center gap-3"><input type="checkbox" className="h-4 w-4 accent-orange-500" checked={!!list.length && list.every((p) => chosen.has(p.id))} onChange={(e) => toggle(list.map((p) => p.id), e.target.checked)} />Choose all {list.length}</label>
-              {['Buying price', 'Transport', 'Total cost', 'Sells for', 'Profit each', 'Sold, 12 months'].map((h) => <span key={h} className="hidden text-right xl:block">{h}</span>)}
+              {['Buying price', 'Total cost', 'Sells for', 'Profit each', 'Sold, 12 months'].map((h) => <span key={h} className="hidden text-right xl:block">{h}</span>)}
             </div>
             {!shown.length ? <Empty>No product found.</Empty> : (
               <ul className="divide-y divide-slate-100">
@@ -113,8 +90,7 @@ export default function CostsPage() {
                         <span className="min-w-0 text-sm"><Link href={`/products/${p.id}`} className="line-clamp-2 font-medium hover:text-orange-600">{p.name}</Link>
                           {p.china && <Badge>From China</Badge>}</span>
                       </span>
-                      {cell('Buying price', <><BuyingPrice p={p} onSave={(n) => save(p, n)} />{p.estimated && <span className="block text-[11px] text-orange-700">Estimate, check it</span>}</>)}
-                      {cell('Transport', p.transport ? tsh(p.transport) : '—')}
+                      {cell('Buying price', <BuyingPrice p={p} onSave={(n) => save(p, n)} />)}
                       {cell('Total cost', cost == null ? '—' : tsh(cost))}
                       {cell('Sells for', tsh(p.price))}
                       {cell('Profit each', each == null ? '—' : <b className={each < 0 ? 'text-red-600' : 'text-emerald-700'}>{tsh(each)}{p.price > 0 && <span className="block text-xs font-normal">{Math.round((each / p.price) * 100)}%</span>}</b>)}

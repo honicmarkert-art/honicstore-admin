@@ -10,7 +10,7 @@ export const runtime = 'nodejs'
 const PAGE = 40
 
 /** GET /api/products?q=&category=&stock=out|low|in&visibility=hidden|visible&page= */
-export const GET = withAdmin(async ({ db, request }) => {
+export const GET = withAdmin(async ({ db, request, profile }) => {
   const sp = request.nextUrl.searchParams
   const q = (sp.get('q') || '').trim().replace(/[%,()]/g, '')
   const page = Math.max(1, Number(sp.get('page')) || 1)
@@ -27,7 +27,11 @@ export const GET = withAdmin(async ({ db, request }) => {
   if (sp.get('owner') === 'sellers') { query = query.not('supplier_id', 'is', null); if (own.length) query = query.not('supplier_id', 'in', `(${own.join(',')})`) }
   const { data, count, error } = await query.range((page - 1) * PAGE, page * PAGE - 1)
   if (error) return adminError('Could not load products', 500)
-  return adminJson({ products: (data || []).map((x) => ({ ...x, isHonic: !x.supplier_id || own.includes(x.supplier_id) })), total: count || 0, page, pageSize: PAGE })
+  // buying prices: owners only
+  const { data: costs, error: costError } = profile.role === 'owner' ? await db.from('product_costs').select('product_id, buying, estimated').in('product_id', (data || []).map((x) => x.id)) : { data: [], error: null }
+  if (costError) return adminError('Could not load the buying prices', 500)
+  const cost = new Map((costs || []).map((c) => [c.product_id, c]))
+  return adminJson({ products: (data || []).map((x) => ({ ...x, isHonic: !x.supplier_id || own.includes(x.supplier_id), buying: cost.get(x.id)?.buying ?? null, estimated: !!cost.get(x.id)?.estimated })), total: count || 0, page, pageSize: PAGE })
 })
 
 /** POST /api/products -> new product (owned by the official Honic store). */

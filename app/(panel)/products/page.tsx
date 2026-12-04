@@ -5,14 +5,17 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff, Plus, Search } from 'lucide-react'
 import { Badge, Btn, Card, Empty, PageHeader, Pager, Table, input, send, td, tsh, useAdmin } from '@/components/kit'
+import { BuyingPrice } from '@/components/buying-price'
+import { useIsOwner } from '@/components/role'
 import { optimizedImg } from '@/lib/image-optimize'
 
-type P = { id: number; name: string; brand: string | null; sku: string | null; price: number; original_price: number | null; stock_quantity: number | null; in_stock: boolean; image: string | null; category_id: string | null; is_hidden: boolean; is_featured: boolean; supplier_id: string | null; sold_count: number; isHonic: boolean }
+type P = { id: number; name: string; brand: string | null; sku: string | null; price: number; original_price: number | null; stock_quantity: number | null; in_stock: boolean; image: string | null; category_id: string | null; is_hidden: boolean; is_featured: boolean; supplier_id: string | null; sold_count: number; isHonic: boolean; buying: number | null; estimated: boolean }
 type Res = { products: P[]; total: number; page: number; pageSize: number }
 type Cat = { id: string; name: string }
 
 function ProductsInner() {
   const router = useRouter()
+  const isOwner = useIsOwner()
   const sp = useSearchParams()
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
@@ -35,7 +38,13 @@ function ProductsInner() {
       setData((d) => d ? { ...d, products: d.products.map((x) => (x.id === p.id ? { ...x, is_hidden: !p.is_hidden } : x)) } : d)
     } catch (e) { alert(e instanceof Error ? e.message : 'Failed') } finally { setBusy(null) }
   }
-  const sel = `${input} w-auto py-2`
+  const saveBuying = async (p: P, buying: number | null) => {
+    const put = (patch: Partial<P>) => setData((d) => d && { ...d, products: d.products.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) })
+    put({ buying, estimated: false })
+    try { await send('/api/shop-money/costs', 'PATCH', { product_id: p.id, buying }) }
+    catch (e) { put({ buying: p.buying, estimated: p.estimated }); alert(`${p.name}: ${e instanceof Error ? e.message : 'buying price not saved'}`) }
+  }
+  const sel = `${input} !w-auto max-w-full py-2`
   const thumb = (p: P, size: string) => (
     <span className={`${size} shrink-0 overflow-hidden rounded-lg border border-slate-100 bg-slate-50`}>
       {p.image && /* eslint-disable-next-line @next/next/no-img-element */ <img src={optimizedImg(p.image, 88)} alt="" className="h-full w-full object-contain" loading="lazy" />}
@@ -62,7 +71,7 @@ function ProductsInner() {
           {loading && !data && <li className="h-40 animate-pulse bg-slate-50" />}
           {data && data.products.length === 0 && <li><Empty>No products match.</Empty></li>}
           {data?.products.map((p) => (
-            <li key={p.id} className={`flex items-center gap-3 px-4 py-3 ${p.is_hidden ? 'opacity-60' : ''}`}>
+            <li key={p.id} className={`flex flex-wrap items-center gap-3 px-4 py-3 ${p.is_hidden ? 'opacity-60' : ''}`}>
               <Link href={`/products/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                 {thumb(p, 'h-14 w-14')}
                 <span className="min-w-0">
@@ -71,20 +80,22 @@ function ProductsInner() {
                 </span>
               </Link>
               <Btn small variant="ghost" busy={busy === p.id} onClick={() => toggleHidden(p)} aria-label={p.is_hidden ? 'Show in shop' : 'Hide from shop'}>{p.is_hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Btn>
+              {isOwner && p.isHonic && <div className="flex w-full items-center justify-between gap-3 pl-[68px] text-xs text-slate-500">Buying price<span className="w-32"><BuyingPrice p={p} onSave={(n) => saveBuying(p, n)} /></span></div>}
             </li>
           ))}
         </ul>
-        <div className="hidden md:block">
-        <Table head={['Product', 'Category', 'Price', 'Stock', 'Sold', '']} loading={loading && !data} empty={data && data.products.length === 0 ? <Empty>No products match.</Empty> : null}>
+        <div className={`hidden md:block ${isOwner ? 'max-xl:[&_:is(td,th):is(:nth-child(2),:nth-child(6))]:hidden' : ''}`}>{/* room for the buying price */}
+        <Table head={['Product', 'Category', ...(isOwner ? ['Buying price'] : []), 'Price', 'Stock', 'Sold', '']} loading={loading && !data} empty={data && data.products.length === 0 ? <Empty>No products match.</Empty> : null}>
           {data?.products.map((p) => (
             <tr key={p.id} className={`hover:bg-slate-50 ${p.is_hidden ? 'opacity-60' : ''}`}>
               <td className={td}>
                 <Link href={`/products/${p.id}`} className="flex items-center gap-3">
                   {thumb(p, 'h-11 w-11')}
-                  <span className="min-w-0"><span className="line-clamp-1 font-semibold text-slate-900 hover:text-orange-600">{p.name}</span><span className="block text-xs text-slate-500">#{p.id}{p.sku ? ` · ${p.sku}` : ''}{p.brand ? ` · ${p.brand}` : ''}</span></span>
+                  <span className="min-w-0"><span className="line-clamp-2 font-semibold text-slate-900 hover:text-orange-600">{p.name}</span><span className="block text-xs text-slate-500">#{p.id}{p.sku ? ` · ${p.sku}` : ''}{p.brand ? ` · ${p.brand}` : ''}</span></span>
                 </Link>
               </td>
               <td className={`${td} text-slate-600`}>{(p.category_id && catName.get(p.category_id)) || '—'}</td>
+              {isOwner && <td className={td}>{p.isHonic ? <div className="w-28"><BuyingPrice p={p} onSave={(n) => saveBuying(p, n)} /></div> : '—'}</td>}
               <td className={`${td} whitespace-nowrap tabular-nums`}><b>{tsh(p.price)}</b>{p.original_price && p.original_price > p.price ? <span className="block text-xs text-slate-400 line-through">{tsh(p.original_price)}</span> : null}</td>
               <td className={td}>{stockBadge(p)}</td>
               <td className={`${td} tabular-nums text-slate-600`}>{p.sold_count || 0}</td>

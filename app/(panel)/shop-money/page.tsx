@@ -14,7 +14,7 @@ type Month = {
   month: string; cashIn: number; cashOut: number; netCash: number; orders: number; ownSales: number; sellerSales: number; delivery: number
   commission: number; freightCollected: number; cogs: number; refunds: number; payouts: number; expenses: number; stockBought: number
   runningExpenses: number; grossProfit: number; netProfit: number
-  counterCash: number; counterMobile: number; counterBank: number; counterSales: number
+  refundDue: number; counterCash: number; counterMobile: number; counterBank: number; counterSales: number
 }
 type Sold = { productId: number; name: string; qty: number; sales: number; cost: number; profit: number; costKnown: boolean }
 type Res = {
@@ -154,7 +154,7 @@ export default function ShopMoneyPage() {
       {loading && !data ? <div className="h-96 animate-pulse rounded-2xl bg-white" /> : !data || !t ? null : (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Money in" icon={<ArrowDownLeft className="h-5 w-5" />} value={tsh(t.cashIn)} hint={`${t.orders} online order${t.orders === 1 ? '' : 's'}, ${t.counterSales} shop sale${t.counterSales === 1 ? '' : 's'}`} />
+            <Stat label="Money in" icon={<ArrowDownLeft className="h-5 w-5" />} value={tsh(t.cashIn)} hint={`${t.orders} online order${t.orders === 1 ? '' : 's'}, ${t.counterSales} shop sale${t.counterSales === 1 ? '' : 's'}${t.refundDue ? `. ${tsh(t.refundDue)} of it must be refunded` : ''}`} />
             <Stat label="Money out" icon={<ArrowUpRight className="h-5 w-5" />} value={tsh(t.cashOut)} hint="Refunds, payouts, expenses" />
             <Stat label="Net cash" tone={t.netCash < 0 ? 'red' : 'emerald'} icon={<Wallet className="h-5 w-5" />} value={tsh(t.netCash)} hint="In minus out" />
             <Stat label="Net profit" tone={t.netProfit < 0 ? 'red' : 'emerald'} icon={<PiggyBank className="h-5 w-5" />} value={tsh(t.netProfit)} hint={`Gross ${tsh(t.grossProfit)}`} />
@@ -179,11 +179,10 @@ export default function ShopMoneyPage() {
           <div className="grid gap-5 lg:grid-cols-2">
             <Card title="Profit">
               {line('Own products sold', t.ownSales, '+')}
-              {line('Delivery & checkout charges', t.delivery, '+')}
+              {line('Delivery & checkout charges, less discounts', t.delivery, '+')}
               {line('Commission on sellers’ sales', t.commission, '+', `of ${tsh(t.sellerSales)} sold`)}
               {line('China shipping collected', t.freightCollected, '+')}
               {line('Cost of goods sold', -t.cogs, '−', 'buying price + transport')}
-              {line('Refunds', -t.refunds, '−')}
               {line('Gross profit', t.grossProfit, '=')}
               {line('Running expenses', -t.runningExpenses, '−', 'all but stock and its transport')}
               {line('Net profit', t.netProfit, '=')}
