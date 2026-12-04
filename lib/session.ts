@@ -44,11 +44,11 @@ export type AdminContext =
 /*
  * Limits enforced on the server (not only in the browser):
  *  - SESSION: 8 hours from the last password / two-step check. Refreshing tokens does NOT extend it.
- *  - IDLE: 30 minutes without any admin request. Tracked in a signed, httpOnly cookie that every
+ *  - IDLE: 2 hours without any admin request. Tracked in a signed, httpOnly cookie that every
  *    admin API call renews (route handlers can write cookies; page renders only read it).
  */
 const SESSION_SECONDS = MAX_AGE
-const IDLE_SECONDS = 30 * 60
+const IDLE_SECONDS = 2 * 60 * 60
 const SEEN_COOKIE = 'honic_admin_seen'
 const seenKey = () => createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY || 'missing').update('honic-admin-idle-v1').digest()
 const sign = (v: string) => createHmac('sha256', seenKey()).update(v).digest('base64url')
@@ -88,7 +88,7 @@ export async function getAdminContext(): Promise<AdminContext> {
   const strong = (m: { method: string }) => m.method === 'totp' || (!mfaRequired() && m.method === 'password')
   const checkedAt = Math.max(0, ...methods.filter(strong).map((m) => Number(m.timestamp) || 0))
   if (!checkedAt || now - checkedAt > SESSION_SECONDS) return { status: 'signed_out', reason: 'expired' }
-  // idle limit: no admin request for 30 minutes
+  // idle limit: no admin request for 2 hours
   const seen = readSeen((await cookies()).get(SEEN_COOKIE)?.value, user.id)
   if (seen == null || now - seen > IDLE_SECONDS) return { status: 'signed_out', reason: 'idle' }
 

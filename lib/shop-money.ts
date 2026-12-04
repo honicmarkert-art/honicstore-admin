@@ -4,15 +4,15 @@
  *  Cash flow: money in  = customer payments for orders + shop counter sales + China shipping collected on arrival
  *             money out = refunds sent + payouts to sellers + every expense (stock buying included)
  *  Profit:    own products sold + delivery charged + commission on sellers' sales + China shipping collected
- *             - buying cost of the own products sold - refunds - running expenses (all but stock buying,
- *             which is counted when the goods are sold, as their buying cost)
+ *             - cost of the own products sold (buying price + transport) - refunds - running expenses (all but
+ *             stock buying and its transport, which are counted when the goods are sold)
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { honicSellerIds } from '@/lib/honic'
 import { monthOf } from '@/lib/reports'
 
 export const EXPENSE_CATEGORIES = {
-  stock: 'Stock bought', china_freight: 'China freight & customs', delivery: 'Delivery & bodaboda', packaging: 'Packaging',
+  stock: 'Stock bought', stock_transport: 'Transport of stock', china_freight: 'China freight & customs', delivery: 'Delivery & bodaboda', packaging: 'Packaging',
   ads: 'Ads & marketing', payment_fees: 'Mobile money & bank fees', salaries: 'Salaries & wages', rent: 'Rent',
   utilities: 'Electricity, water & internet', other: 'Other',
 } as const
@@ -80,14 +80,16 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
   for (const e of expenses) {
     const k = String(e.spent_on).slice(0, 7); const n = Number(e.amount) || 0
     add(k, 'expenses', n); add(k, 'cashOut', n)
-    add(k, e.category === 'stock' ? 'stockBought' : 'runningExpenses', n)
+    add(k, e.category === 'stock' || e.category === 'stock_transport' ? 'stockBought' : 'runningExpenses', n)
     if (rows.has(k)) byCategory[e.category] = (byCategory[e.category] || 0) + n
   }
 
   // order lines: own products (Honic) vs sellers' products, with the buying cost at the time of sale
   const ids = orders.filter((o) => rows.has(paidMonth.get(o.id) || '')).map((o) => o.id)
-  type Item = { order_id: string; product_id: number | null; variant_id: number | null; product_name: string | null; quantity: number; price: number; total_price: number | null; unit_cost: number | null }
-  const items = await inChunks<Item>(ids, 150, async (part) => (await db.from('order_items').select('order_id, product_id, variant_id, product_name, quantity, price, total_price, unit_cost').in('order_id', part)).data as Item[] || [])
+  type Item = { id?: string; order_id: string; product_id: number | null; variant_id: number | null; product_name: string | null; quantity: number; price: number; total_price: number | null; unit_cost: number | null }
+  const items = await inChunks<Item>(ids, 150, async (part) => (await db.from('order_items').select('id, order_id, product_id, variant_id, product_name, quantity, price, total_price').in('order_id', part)).data as Item[] || [])
+  const soldCost = new Map((await inChunks<{ order_item_id: string; unit_cost: number }>(items.map((i) => i.id!), 150, async (part) => (await db.from('order_item_costs').select('order_item_id, unit_cost').in('order_item_id', part)).data || [])).map((c) => [c.order_item_id, Number(c.unit_cost)]))
+  for (const i of items) i.unit_cost = soldCost.get(i.id!) ?? null
   // shop counter sales: same lines, same profit
   for (const s of counter) {
     const k = monthOf(s.created_at); const n = Number(s.total) || 0
@@ -97,7 +99,8 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
     for (const i of s.shop_sale_items) items.push({ ...i, order_id: s.id, total_price: i.quantity * Number(i.price) })
   }
   const productIds = [...new Set(items.map((i) => i.product_id).filter((x): x is number => !!x))]
-  const prods = await inChunks<{ id: number; name: string; supplier_id: string | null; cost_price: number | null }>(productIds, 300, async (part) => (await db.from('products').select('id, name, supplier_id, cost_price').in('id', part)).data || [])
+  const prods = await inChunks<{ id: number; name: string; supplier_id: string | null }>(productIds, 300, async (part) => (await db.from('products').select('id, name, supplier_id').in('id', part)).data || [])
+  const costs = await productCosts(db)
   const prod = new Map(prods.map((p) => [Number(p.id), p]))
   const own = new Set(honicSellerIds())
   const isOwn = (pid: number | null) => { const s = pid ? prod.get(pid)?.supplier_id : null; return !s || own.has(s) }
@@ -120,7 +123,7 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
     itemsTotal.set(it.order_id, (itemsTotal.get(it.order_id) || 0) + line)
     if (!isOwn(it.product_id)) { add(k, 'sellerSales', line); continue }
     add(k, 'ownSales', line)
-    const unit = it.unit_cost != null ? Number(it.unit_cost) : prod.get(it.product_id || 0)?.cost_price != null ? Number(prod.get(it.product_id || 0)!.cost_price) : null
+    const unit = it.unit_cost != null ? Number(it.unit_cost) : costs.get(it.product_id || 0)?.total ?? null // not known when sold: today's cost
     const cost = unit != null ? unit * (Number(it.quantity) || 0) : 0
     if (unit == null) linesWithoutCost++
     add(k, 'cogs', cost)
@@ -151,18 +154,55 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
   return {
     months: list, totals,
     expensesByCategory: Object.entries(byCategory).map(([category, amount]) => ({ category, label: EXPENSE_CATEGORIES[category as ExpenseCategory] || category, amount: r0(amount) })).sort((a, b) => b.amount - a.amount),
-    topProducts: [...top.values()].sort((a, b) => b.profit - a.profit).slice(0, 10).map((t) => ({ ...t, sales: r0(t.sales), cost: r0(t.cost), profit: r0(t.profit) })),
+    /** every own product sold, best profit first */
+    products: [...top.values()].sort((a, b) => b.profit - a.profit).map((t) => ({ ...t, sales: r0(t.sales), cost: r0(t.cost), profit: r0(t.profit) })),
     linesWithoutCost,
   }
 }
 
+/** Private costs per piece; total (buying + transport) is null while the buying price is unknown. */
+export async function productCosts(db: SupabaseClient) {
+  const rows = await all<{ product_id: number; buying: number | null; transport: number; estimated: boolean }>((a, b) => db.from('product_costs').select('product_id, buying, transport, estimated').order('product_id').range(a, b))
+  return new Map(rows.map((r) => {
+    const buying = r.buying == null ? null : Number(r.buying), transport = Number(r.transport) || 0
+    return [Number(r.product_id), { buying, transport, estimated: r.estimated, total: buying == null ? null : buying + transport }]
+  }))
+}
+/** Save a buying price typed in by an owner (no longer an estimate). */
+export const saveBuyingPrice = (db: SupabaseClient, productId: number, buying: number | null) =>
+  db.from('product_costs').upsert({ product_id: productId, buying, estimated: false, updated_at: new Date().toISOString() })
+
+/** Own (Honic) products, not hidden, with their costs, stock and what they sold in the last 12 months. */
+export async function costList(db: SupabaseClient) {
+  const own = honicSellerIds()
+  type P = { id: number; name: string; sku: string | null; image: string | null; price: number; stock_quantity: number | null; category_id: string | null; supplier_id: string | null; import_china: boolean | null; is_hidden: boolean | null }
+  const [products, costs, money, cats] = await Promise.all([
+    all<P>((a, b) => db.from('products').select('id, name, sku, image, price, stock_quantity, category_id, supplier_id, import_china, is_hidden').order('name').order('id').range(a, b)),
+    productCosts(db), shopMoney(db, 12),
+    all<{ id: string; name: string; slug: string; parent_id: string | null }>((a, b) => db.from('categories').select('id, name, slug, parent_id').order('id').range(a, b)),
+  ])
+  const cat = new Map(cats.map((c) => [c.id, c]))
+  const diyRoot = cats.find((c) => c.slug === 'diy-electronic-components')?.id
+  const sold = new Map(money.products.map((p) => [p.productId, p]))
+  return products.filter((p) => !p.is_hidden && (!p.supplier_id || own.includes(p.supplier_id))).map((p) => {
+    const c = costs.get(p.id), s = sold.get(p.id), k = cat.get(p.category_id || '')
+    return {
+      id: p.id, name: p.name, sku: p.sku, image: p.image, price: Number(p.price) || 0, stock: Math.max(0, Number(p.stock_quantity) || 0), china: !!p.import_china,
+      category: k?.name || '', diy: !!diyRoot && (k?.id === diyRoot || k?.parent_id === diyRoot),
+      buying: c?.buying ?? null, estimated: !!c?.estimated, transport: c?.transport || 0, sold: s?.qty || 0, sales: s?.sales || 0, profit: s?.costKnown ? s.profit : null,
+    }
+  })
+}
+export type CostRow = Awaited<ReturnType<typeof costList>>[number]
+
 /** Own (Honic) products: stock value at buying price, low stock, missing buying prices, recent stock history. */
 export async function shopStock(db: SupabaseClient) {
   const own = honicSellerIds()
-  type P = { id: number; name: string; stock_quantity: number | null; cost_price: number | null; cost_estimated: boolean | null; price: number; supplier_id: string | null; import_china: boolean | null; is_hidden: boolean | null }
-  const products = (await all<P>((a, b) => db.from('products').select('id, name, stock_quantity, cost_price, cost_estimated, price, supplier_id, import_china, is_hidden').range(a, b)))
+  type P = { id: number; name: string; stock_quantity: number | null; price: number; supplier_id: string | null; import_china: boolean | null; is_hidden: boolean | null }
+  const products = (await all<P>((a, b) => db.from('products').select('id, name, stock_quantity, price, supplier_id, import_china, is_hidden').range(a, b)))
     .filter((p) => !p.is_hidden && (!p.supplier_id || own.includes(p.supplier_id)))
-  const variants = await inChunks<{ id: number; product_id: number; variant_name: string | null; stock_quantity: number | null; cost_price: number | null }>(products.map((p) => p.id), 300, async (part) => (await db.from('product_variants').select('id, product_id, variant_name, stock_quantity, cost_price').in('product_id', part)).data || [])
+  const costs = await productCosts(db)
+  const variants = await inChunks<{ id: number; product_id: number; stock_quantity: number | null }>(products.map((p) => p.id), 300, async (part) => (await db.from('product_variants').select('id, product_id, stock_quantity').in('product_id', part)).data || [])
   const vByP = new Map<number, typeof variants>()
   for (const v of variants) { const l = vByP.get(v.product_id) || []; l.push(v); vByP.set(v.product_id, l) }
 
@@ -174,10 +214,10 @@ export async function shopStock(db: SupabaseClient) {
     const qty = vs?.length ? vs.reduce((n, v) => n + (Number(v.stock_quantity) || 0), 0) : Number(p.stock_quantity) || 0
     units += qty
     saleValue += qty * (Number(p.price) || 0)
-    if (vs?.length) for (const v of vs) value += (Number(v.stock_quantity) || 0) * (Number(v.cost_price ?? p.cost_price) || 0)
-    else value += qty * (Number(p.cost_price) || 0)
-    if (p.cost_price == null) missingCost++
-    if (p.cost_estimated) estimated++
+    const c = costs.get(p.id)
+    value += qty * (c?.total || 0)
+    if (c?.buying == null) missingCost++
+    else if (c.estimated) estimated++
     if (qty <= 0) out++
     else if (qty <= 5) low.push({ id: p.id, name: p.name, stock: qty })
   }

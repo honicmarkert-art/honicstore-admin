@@ -5,7 +5,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { Boxes, Minus, PackageX, Plus, Tag, TriangleAlert } from 'lucide-react'
 import { Badge, Btn, Card, Empty, Notice, PageHeader, Stat, input, send, tsh, when, useAdmin } from '@/components/kit'
-import { ShopMoneyTabs } from '@/components/shop-money-tabs'
+import { CounterTabs } from '@/components/counter-tabs'
 
 type Res = {
   products: number; chinaProducts: number; units: number; stockValue: number; saleValue: number; missingCost: number; estimated: number; outOfStock: number
@@ -43,17 +43,17 @@ export default function StockPage() {
   return (
     <>
       <PageHeader title="Stock" text="Honic's own shelf stock. China items are ordered on demand, so they have no shelf stock and are not counted." />
-      <ShopMoneyTabs />
+      <CounterTabs />
       {error && <Notice tone="error">{error}</Notice>}
       {loading && !data ? <div className="h-96 animate-pulse rounded-2xl bg-white" /> : !data ? null : (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Stock value (buying price)" icon={<Boxes className="h-5 w-5" />} value={tsh(data.stockValue)} hint={`${data.units.toLocaleString('en-US')} pieces · ${data.products} products`} />
+            <Stat label="Stock value (what it cost)" icon={<Boxes className="h-5 w-5" />} value={tsh(data.stockValue)} hint={`${data.units.toLocaleString('en-US')} pieces · ${data.products} products`} />
             <Stat label="Stock value (shop price)" icon={<Tag className="h-5 w-5" />} value={tsh(data.saleValue)} hint={data.stockValue ? `${tsh(data.saleValue - data.stockValue)} profit if all sold` : undefined} />
             <Stat label="Out of stock" tone={data.outOfStock ? 'orange' : 'slate'} icon={<PackageX className="h-5 w-5" />} value={data.outOfStock} hint={`${data.lowStock.length} low (5 or fewer)`} />
-            <Stat label="No buying price" tone={data.missingCost ? 'orange' : 'emerald'} icon={<TriangleAlert className="h-5 w-5" />} value={data.missingCost} hint={data.estimated ? `${data.estimated} more are estimates to check` : 'Add them in each product'} />
+            <Stat label="No buying price" tone={data.missingCost ? 'orange' : 'emerald'} icon={<TriangleAlert className="h-5 w-5" />} value={data.missingCost} hint={data.estimated ? `${data.estimated} more are estimates to check` : 'Add them in Product costs'} />
           </div>
-          {data.missingCost > 0 && <Notice tone="info">The stock value only counts products that have a buying price. Open a product and fill in “Buying price” to complete it.</Notice>}
+          {data.missingCost > 0 && <Notice tone="info">The stock value only counts products that have a buying price. Fill in the others in <Link href="/shop-money/costs" className="font-semibold underline">Product costs</Link>.</Notice>}
 
           <Card title="Low stock" pad={false}>
             {!data.lowStock.length ? <Empty>Nothing is running low.</Empty> : (

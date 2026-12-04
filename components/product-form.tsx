@@ -25,7 +25,7 @@ export type ProductData = {
   import_china: boolean; weight_kg: number | null; length_cm: number | null; width_cm: number | null; height_cm: number | null
   video: string | null; view360: string | null; same_day_delivery: boolean; specification_images: string[] | null; slug?: string | null
   /** buying price per piece: owners only (the server leaves it out for staff) */
-  cost_price?: number | null; cost_estimated?: boolean | null
+  cost_price?: number | null; cost_estimated?: boolean | null; transport_cost?: number | null
   /** older extra photos the shop shows after the main one; folded into the photo list here */
   variant_images?: ({ imageUrl?: string } | string)[] | null
 }
@@ -115,8 +115,8 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
   // ---- save / duplicate
   const payload = () => {
     const specifications = Object.fromEntries(specs.filter(([k, v]) => k.trim() && v.trim()).map(([k, v]) => [k.trim(), v.trim()]))
-    const { slug, variant_images: _vi, cost_estimated: _ce, cost_price, ...rest } = p
-    void _vi; void _ce
+    const { slug, variant_images: _vi, cost_estimated: _ce, transport_cost: _tc, cost_price, ...rest } = p
+    void _vi; void _ce; void _tc
     return {
       ...rest, specifications, brand: p.brand || null, model: p.model || null, sku: p.sku || null, description: p.description || null, original_price: p.original_price || null,
       video: p.video?.trim() || null, view360: p.view360?.trim() || null, ...(id && slug ? { slug } : {}),
@@ -348,7 +348,7 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
               <Field label="Price (TSh)"><input required inputMode="numeric" value={p.price ? p.price.toLocaleString('en-US') : ''} onChange={(e) => set('price', num(e.target.value))} className={`${input} text-lg font-bold tabular-nums`} /></Field>
               <Field label="Old price (TSh, optional)" hint={discount ? `Shows −${discount}% in the shop` : p.original_price && p.original_price <= p.price ? 'Must be higher than the price to show a discount' : 'Leave empty if there is no discount'}><input inputMode="numeric" value={p.original_price ? p.original_price.toLocaleString('en-US') : ''} onChange={(e) => set('original_price', num(e.target.value) || null)} className={`${input} tabular-nums`} /></Field>
               {owner && (
-                <Field label="Buying price (TSh, owners only)" hint={p.cost_price ? <>Profit per piece <b className={p.price - p.cost_price >= 0 ? 'text-emerald-700' : 'text-red-600'}>{tsh(p.price - p.cost_price)}</b> ({p.price ? Math.round(((p.price - p.cost_price) / p.price) * 100) : 0}%){p.cost_estimated ? ' · estimated from the supplier price: check it' : ''}</> : 'What one piece costs you. Never shown in the shop; used for profit in Shop money.'}>
+                <Field label="Buying price (TSh, owners only)" hint={p.cost_price ? <>Profit per piece <b className={p.price - p.cost_price - (p.transport_cost || 0) >= 0 ? 'text-emerald-700' : 'text-red-600'}>{tsh(p.price - p.cost_price - (p.transport_cost || 0))}</b> ({p.price ? Math.round(((p.price - p.cost_price - (p.transport_cost || 0)) / p.price) * 100) : 0}%){p.transport_cost ? ' after transport' : ''}{p.cost_estimated ? ' · estimated from the supplier price: check it' : ''}</> : 'What one piece costs you. Never shown in the shop; used for your profit.'}>
                   <input inputMode="numeric" value={p.cost_price ? Math.round(p.cost_price).toLocaleString('en-US') : ''} onChange={(e) => setP((x) => ({ ...x, cost_price: num(e.target.value) || null, cost_estimated: false }))} className={`${input} tabular-nums ${p.cost_estimated ? 'border-amber-300 bg-amber-50' : ''}`} />
                 </Field>
               )}

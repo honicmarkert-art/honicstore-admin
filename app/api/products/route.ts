@@ -1,4 +1,5 @@
 import { honicSellerIds } from '@/lib/honic'
+import { saveBuyingPrice } from '@/lib/shop-money'
 import { revalidateShop } from '@/lib/shop'
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
 import { ProductInput, slugify } from '@/lib/product-schema'
@@ -33,16 +34,17 @@ export const GET = withAdmin(async ({ db, request }) => {
 export const POST = withAdmin(async ({ db, request, user, audit, profile }) => {
   const [b, err] = await readBody(request, ProductInput)
   if (err) return err
-  if (profile.role !== 'owner') delete b!.cost_price // buying prices: owners only
+  const { cost_price, ...product } = b! // buying prices: owners only, in their own private table
   if (!(Number(b!.original_price) > 0)) b!.original_price = b!.price // no discount: old price = price (column can't be empty)
   let category: string | null = null
   if (b!.category_id) category = (await db.from('categories').select('name').eq('id', b!.category_id).maybeSingle()).data?.name || null
   const { data, error } = await db.from('products').insert({
-    ...b!, category, in_stock: b!.stock_quantity > 0, slug: `${slugify(b!.name)}-${Date.now().toString(36)}`,
+    ...product, original_price: b!.original_price, category, in_stock: b!.stock_quantity > 0, slug: `${slugify(b!.name)}-${Date.now().toString(36)}`,
     user_id: user.id, supplier_id: honicSellerIds()[0] || null, is_hidden: b!.is_hidden ?? false, rating: 0, reviews: 0, sold_count: 0,
     return_time_type: 'days', return_time_value: b!.return_time_value ?? 7,
   }).select('id').single()
   if (error || !data) return adminError(`Could not create the product${error?.message ? `: ${error.message}` : ''}`, 500)
+  if (profile.role === 'owner' && cost_price != null) await saveBuyingPrice(db, data.id, cost_price)
   await audit('PRODUCT_CREATED', { resourceType: 'product', resourceId: data.id, name: b!.name })
   revalidateShop('/products'); revalidateShop('/')
   return adminJson({ id: data.id })

@@ -9,10 +9,10 @@ import Link from 'next/link'
 import { ImagePlus, Loader2, Plus, Receipt, Search, X } from 'lucide-react'
 import { Badge, Btn, Card, Empty, Field, Notice, PageHeader, input, send, tsh, uploadImage, useAdmin } from '@/components/kit'
 import { useIsOwner } from '@/components/role'
-import { ShopMoneyTabs } from '@/components/shop-money-tabs'
+import { CounterTabs } from '@/components/counter-tabs'
 
 const CATS: Record<string, string> = {
-  stock: 'Stock bought', china_freight: 'China freight & customs', delivery: 'Delivery & bodaboda', packaging: 'Packaging',
+  stock: 'Stock bought', stock_transport: 'Transport of stock', china_freight: 'China freight & customs', delivery: 'Delivery & bodaboda', packaging: 'Packaging',
   ads: 'Ads & marketing', payment_fees: 'Mobile money & bank fees', salaries: 'Salaries & wages', rent: 'Rent',
   utilities: 'Electricity, water & internet', other: 'Other',
 }
@@ -78,7 +78,7 @@ export default function ExpensesPage() {
   return (
     <>
       <PageHeader title="Shop expenses" text="Everything the shop spends: stock, freight, delivery, ads, salaries, rent… Add a photo of the receipt." />
-      <ShopMoneyTabs />
+      <CounterTabs />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
         <Card title="Add an expense">
           <form onSubmit={save} className="space-y-3.5">
@@ -88,9 +88,10 @@ export default function ExpensesPage() {
             </div>
             <Field label="What for">
               <select value={f.category} onChange={(e) => set('category', e.target.value)} className={input}>
-                {Object.entries(CATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {Object.entries(CATS).filter(([k]) => k !== 'stock_transport').map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </Field>
+            {owner && <p className="text-xs text-slate-500">Transport of stock to the shop? Add it in <Link href="/shop-money/costs" className="font-semibold text-orange-600 hover:underline">Product costs</Link>, so it counts in each product&apos;s cost.</p>}
             {f.category === 'stock' && (
               <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
                 <p className="mb-2 text-xs text-slate-600">Optional: pick the product to add the pieces to its stock.</p>

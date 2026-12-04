@@ -5,8 +5,8 @@ import { useState } from 'react'
 import { Banknote, Landmark, Smartphone, Wallet } from 'lucide-react'
 import { Badge, Btn, Card, Empty, Field, Notice, PageHeader, Stat, input, send, tsh, useAdmin } from '@/components/kit'
 import { useIsOwner } from '@/components/role'
-import { SectionTabs } from '@/components/section-tabs'
-import { COUNTER_TABS, ReceiptButton } from '@/components/receipt-button'
+import { CounterTabs } from '@/components/counter-tabs'
+import { ReceiptButton } from '@/components/receipt-button'
 import { COUNTER_PAID, tzDay, type Sale } from '@/lib/shop-counter'
 
 type Res = {
@@ -45,7 +45,7 @@ export default function CounterSalesPage() {
       <PageHeader title="Shop sales" text="What was sold in the shop, and the cash that should be in the drawer.">
         <input type="date" value={day} max={today} onChange={(e) => { setDay(e.target.value || today); setMsg(null) }} aria-label="Day" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold" />
       </PageHeader>
-      <SectionTabs tabs={COUNTER_TABS} label="Shop counter" />
+      <CounterTabs />
       {error && <Notice tone="error">{error}</Notice>}
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">

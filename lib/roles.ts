@@ -24,7 +24,7 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/admins(\/|$)/ },
   { path: /^\/api\/reports(\/|$)/ },
   { path: /^\/api\/shop-money$/ }, // profit and cash flow
-  { path: /^\/api\/shop-money\/stock(\/|$)/ },
+  { path: /^\/api\/shop-money\/(stock|costs)(\/|$)/ },
   { path: /^\/api\/shop-money\/expenses\/[^/]+$/, methods: ['DELETE'] }, // cancel an expense (staff may add them)
   { path: /^\/api\/shop-sales\/[^/]+$/, methods: ['DELETE'] }, // cancel a shop sale (staff may sell)
   { path: /^\/api\/import-freight(\/|$)/, methods: ['PUT', 'POST', 'PATCH', 'DELETE'] }, // shipping prices
@@ -34,7 +34,7 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/invoices\/[^/]+$/, methods: ['DELETE'] }, // void a document
 ]
 
-const OWNER_PAGES = [/^\/payouts(\/|$)/, /^\/plans(\/|$)/, /^\/coupons(\/|$)/, /^\/email(\/|$)/, /^\/whatsapp(\/|$)/, /^\/security(\/|$)/, /^\/system(\/|$)/, /^\/admins(\/|$)/, /^\/reports(\/|$)/, /^\/shop-money\/?$/, /^\/shop-money\/stock(\/|$)/]
+const OWNER_PAGES = [/^\/payouts(\/|$)/, /^\/plans(\/|$)/, /^\/coupons(\/|$)/, /^\/email(\/|$)/, /^\/whatsapp(\/|$)/, /^\/security(\/|$)/, /^\/system(\/|$)/, /^\/admins(\/|$)/, /^\/reports(\/|$)/, /^\/shop-money\/?$/, /^\/shop-money\/(stock|costs)(\/|$)/]
 
 export function ownerOnlyApi(pathname: string, method: string) {
   return OWNER_API.some((r) => r.path.test(pathname) && (!r.methods || r.methods.includes(method.toUpperCase())))

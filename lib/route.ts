@@ -43,7 +43,7 @@ export function withAdmin<P = Record<string, string>>(handler: (ctx: AdminCtx<P>
     const ctx = await getAdminContext()
     if (ctx.status === 'signed_out') {
       if (ctx.reason) { await (await adminSupabase()).auth.signOut({ scope: 'local' }).catch(() => null); await clearAdminSeen() }
-      return adminError(ctx.reason === 'idle' ? 'Signed out after 30 minutes without activity.' : ctx.reason === 'expired' ? 'Session ended (8 hours). Please sign in again.' : 'Please sign in.', 401)
+      return adminError(ctx.reason === 'idle' ? 'Signed out after 2 hours without activity.' : ctx.reason === 'expired' ? 'Session ended (8 hours). Please sign in again.' : 'Please sign in.', 401)
     }
     if (ctx.status === 'mfa_enroll' || ctx.status === 'mfa_verify') return adminError('Two-step verification needed.', 401)
     if (ctx.status !== 'ok') return adminError('Admins only.', 403)

@@ -21,7 +21,7 @@ export default function SecurityPage() {
 
   return (
     <>
-      <PageHeader title="Security" text="Who can open this dashboard, and everything admins did. Admin sessions last 8 hours and sign out after 30 minutes idle." />
+      <PageHeader title="Security" text="Who can open this dashboard, and everything admins did. Admin sessions last 8 hours and sign out after 2 hours idle." />
       {failed24 > 0 && <div className="mb-4 flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200"><ShieldAlert className="h-4 w-4" /> {failed24} failed admin sign-in attempt{failed24 === 1 ? '' : 's'} in the last 24 hours.</div>}
       <Card title="Admin accounts" pad={false}>
         <Table head={['Admin', 'Two-step sign-in', 'Last sign-in', 'Status']} loading={loading && !data} empty={data && data.admins.length === 0 ? <Empty>No admins.</Empty> : null}>

@@ -18,5 +18,3 @@ export function ReceiptButton({ sale }: { sale: Pick<Sale, 'no' | 'total' | 'pai
     </span>
   )
 }
-
-export const COUNTER_TABS = [{ href: '/counter', label: 'Sell', exact: true }, { href: '/counter/sales', label: 'Sales & cash' }]

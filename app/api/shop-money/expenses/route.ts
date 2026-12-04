@@ -7,7 +7,8 @@ export const runtime = 'nodejs'
 
 const Expense = z.object({
   spent_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the date'),
-  category: z.enum(Object.keys(EXPENSE_CATEGORIES) as [string, ...string[]]),
+  // transport of stock is saved with its products, from Product costs
+  category: z.enum(Object.keys(EXPENSE_CATEGORIES).filter((k) => k !== 'stock_transport') as [string, ...string[]]),
   amount: z.number().positive('Enter the amount').max(10_000_000_000),
   paid_via: z.enum(Object.keys(PAID_VIA) as [string, ...string[]]).optional().nullable(),
   supplier: z.string().trim().max(120).optional().nullable(),

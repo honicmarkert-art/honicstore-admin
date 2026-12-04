@@ -12,7 +12,7 @@ type Step = 'loading' | 'password' | 'enroll' | 'verify'
 
 const input = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-orange-400 focus:ring-4 focus:ring-orange-100'
 const REASONS: Record<string, string> = {
-  idle: 'You were signed out after 30 minutes without activity.',
+  idle: 'You were signed out after 2 hours without activity.',
   expired: 'Your session ended. Please sign in again.',
   denied: 'This account cannot use the admin area.',
   network: 'Admin access is not allowed from this network.',

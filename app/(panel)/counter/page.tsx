@@ -7,8 +7,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Minus, Package, Plus, Search, Trash2 } from 'lucide-react'
 import { Btn, Card, Empty, Notice, PageHeader, input, send, tsh, useAdmin } from '@/components/kit'
-import { SectionTabs } from '@/components/section-tabs'
-import { COUNTER_TABS, ReceiptButton } from '@/components/receipt-button'
+import { CounterTabs } from '@/components/counter-tabs'
+import { ReceiptButton } from '@/components/receipt-button'
 import { COUNTER_PAID, type CounterPaid, type Sale } from '@/lib/shop-counter'
 
 type Option = { id: number; name: string; price: number; stock: number }
@@ -69,7 +69,7 @@ export default function CounterPage() {
   return (
     <>
       <PageHeader title="Shop counter" text="Sell to a customer in the shop. The pieces come off the same stock the website sells from." />
-      <SectionTabs tabs={COUNTER_TABS} label="Shop counter" />
+      <CounterTabs />
       <div className="grid items-start gap-5 pb-20 lg:grid-cols-[minmax(0,1fr)_380px] lg:pb-0">
         <div className="min-w-0">
           <label className="relative mb-3 block">

@@ -2,7 +2,7 @@
 
 /**
  * Admin frame: sidebar navigation (drawer on phones), top bar, session keep-alive while active and
- * automatic sign-out after 30 minutes without activity.
+ * automatic sign-out after 2 hours without activity.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -14,7 +14,7 @@ import { clearAdminCache } from '@/components/kit'
 import { ownerOnlyPage, roleLabel, type AdminRole } from '@/lib/roles'
 import {
   ArrowLeft, BarChart3, Boxes, Plane, ExternalLink, FileText, FolderKanban, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
-  MessageSquare, Package, PiggyBank, Receipt, ShieldCheck, ShoppingCart, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
+  MessageSquare, Package, ShieldCheck, ShoppingCart, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
 } from 'lucide-react'
 
 /** Back: the page you came from in the admin; opened directly, it goes one level up instead. */
@@ -40,13 +40,11 @@ function BackButton() {
 const NAV: { group: string; items: { href: string; label: string; icon: React.ElementType; also?: string[] }[] }[] = [
   { group: '', items: [{ href: '/', label: 'Overview', icon: LayoutDashboard }] },
   { group: 'Sales', items: [
-    { href: '/counter', label: 'Shop counter', icon: ShoppingCart },
+    { href: '/counter', label: 'Shop counter', icon: ShoppingCart, also: ['/shop-money'] },
     { href: '/orders', label: 'Orders', icon: Package },
     { href: '/inbox', label: 'WhatsApp inbox', icon: MessageSquare },
     { href: '/offers', label: 'Price offers', icon: HandCoins },
     { href: '/coupons', label: 'Coupons', icon: TicketPercent },
-    { href: '/shop-money', label: 'Shop money', icon: PiggyBank, also: ['/shop-money/stock'] },
-    { href: '/shop-money/expenses', label: 'Shop expenses', icon: Receipt },
     { href: '/reports', label: 'Money reports', icon: BarChart3 },
   ] },
   { group: 'Catalogue', items: [
@@ -75,7 +73,7 @@ const NAV: { group: string; items: { href: string; label: string; icon: React.El
   ] },
 ]
 
-const IDLE_MS = 30 * 60 * 1000
+const IDLE_MS = 2 * 60 * 60 * 1000
 const ACTIVE_KEY = 'honic_admin_active' // shared by all open admin tabs, so one idle tab never signs out a busy one
 const SHOP_URL = (process.env.NEXT_PUBLIC_SITE_URL || '/').replace(/\/$/, '') || '/'
 const readShared = () => { try { return Number(localStorage.getItem(ACTIVE_KEY)) || 0 } catch { return 0 } }
