@@ -13,8 +13,8 @@ export const GET = withAdmin(async ({ db, request }) => {
     const d = await shopMoney(db, months)
     if (request.nextUrl.searchParams.get('csv')) {
       const csv = toCsv(
-        ['Month', 'Orders', 'Money in', 'Money out', 'Net cash', 'Own products sold', 'Sellers products sold', 'Delivery charged', 'Commission', 'China shipping collected', 'Buying cost of goods sold', 'Refunds', 'Seller payouts', 'Stock bought', 'Running expenses', 'Gross profit', 'Net profit'],
-        d.months.map((m) => [m.month, m.orders, m.cashIn, m.cashOut, m.netCash, m.ownSales, m.sellerSales, m.delivery, m.commission, m.freightCollected, m.cogs, m.refunds, m.payouts, m.stockBought, m.runningExpenses, m.grossProfit, m.netProfit]),
+        ['Month', 'Online orders', 'Shop sales', 'Shop cash', 'Shop mobile money', 'Shop bank', 'Money in', 'Money out', 'Net cash', 'Own products sold', 'Sellers products sold', 'Delivery charged', 'Commission', 'China shipping collected', 'Buying cost of goods sold', 'Refunds', 'Seller payouts', 'Stock bought', 'Running expenses', 'Gross profit', 'Net profit'],
+        d.months.map((m) => [m.month, m.orders, m.counterSales, m.counterCash, m.counterMobile, m.counterBank, m.cashIn, m.cashOut, m.netCash, m.ownSales, m.sellerSales, m.delivery, m.commission, m.freightCollected, m.cogs, m.refunds, m.payouts, m.stockBought, m.runningExpenses, m.grossProfit, m.netProfit]),
       )
       return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="honic-shop-money-${new Date().toISOString().slice(0, 10)}.csv"`, 'Cache-Control': 'no-store' } })
     }

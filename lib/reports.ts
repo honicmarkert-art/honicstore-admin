@@ -1,6 +1,6 @@
 /**
  * Monthly money summary (Tanzania time, UTC+3) and CSV helpers. Server only.
- *   Shop sales      paid orders, by the day they were paid
+ *   Shop sales      paid online orders and shop counter sales, by the day they were paid
  *   Refunds sent    refunds recorded as sent, by the day they were sent
  *   Commission      Honic's share of sellers' completed sales (rate stored on each sale), by completion
  *   Payouts sent    money sent to sellers, by the day it was sent
@@ -34,16 +34,18 @@ export async function monthlySummary(db: SupabaseClient, months = 12): Promise<M
   const row = new Map<string, MonthRow>(keys.map((k) => [k, { month: k, sales: 0, orders: 0, refunds: 0, net: 0, commission: 0, payouts: 0, invoiced: 0, received: 0 }]))
   const add = (k: string | null, f: keyof Omit<MonthRow, 'month'>, n: number) => { const r = k && row.get(k); if (r) r[f] += n }
 
-  const [orders, refunds, done, payouts, docs, pays] = await Promise.all([
+  const [orders, refunds, done, payouts, docs, pays, counter] = await Promise.all([
     all<{ total_amount: number; payment_timestamp: string | null; created_at: string }>((a, b) => db.from('orders').select('total_amount, payment_timestamp, created_at').eq('payment_status', 'paid').gte('created_at', new Date(new Date(since).getTime() - 30 * 864e5).toISOString()).range(a, b)),
     all<{ refund_amount: number | null; total_amount: number; refunded_at: string }>((a, b) => db.from('orders').select('refund_amount, total_amount, refunded_at').eq('refund_status', 'paid').gte('refunded_at', since).range(a, b)),
     all<{ id: string; updated_at: string }>((a, b) => db.from('confirmed_orders').select('id, updated_at').in('status', ['delivered', 'picked_up']).gte('updated_at', since).range(a, b)),
     all<{ amount: number; paid_at: string }>((a, b) => db.from('supplier_payouts').select('amount, paid_at').gte('paid_at', since).range(a, b)),
     all<{ grand_total: number; issue_date: string | null; created_at: string }>((a, b) => db.from('invoices').select('grand_total, issue_date, created_at').eq('document_kind', 'invoice').eq('is_void', false).eq('is_hidden', false).eq('is_usage_record', false).range(a, b)),
     all<{ amount: number; paid_on: string }>((a, b) => db.from('document_payments').select('amount, paid_on').gte('paid_on', since.slice(0, 10)).range(a, b)),
+    all<{ total: number; created_at: string }>((a, b) => db.from('shop_sales').select('total, created_at').is('voided_at', null).gte('created_at', since).order('sale_no').range(a, b)),
   ])
 
   for (const o of orders) { const k = monthOf(o.payment_timestamp || o.created_at); add(k, 'sales', Number(o.total_amount) || 0); add(k, 'orders', 1) }
+  for (const s of counter) { const k = monthOf(s.created_at); add(k, 'sales', Number(s.total) || 0); add(k, 'orders', 1) }
   for (const r of refunds) add(monthOf(r.refunded_at), 'refunds', Number(r.refund_amount ?? r.total_amount) || 0)
   for (const p of payouts) add(monthOf(p.paid_at), 'payouts', Number(p.amount) || 0)
   for (const d of docs) add(monthOf(d.issue_date ? `${String(d.issue_date).slice(0, 10)}T12:00:00Z` : d.created_at), 'invoiced', Number(d.grand_total) || 0)

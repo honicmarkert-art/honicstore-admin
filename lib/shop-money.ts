@@ -1,7 +1,7 @@
 /**
- * Shop money: the online shop's money only (never Honic Projects or company invoices). Server only.
+ * Shop money: online orders and shop counter sales together (never Honic Projects or company invoices). Server only.
  * Months are Tanzania time. Two views:
- *  Cash flow: money in  = customer payments for orders + China shipping collected on arrival
+ *  Cash flow: money in  = customer payments for orders + shop counter sales + China shipping collected on arrival
  *             money out = refunds sent + payouts to sellers + every expense (stock buying included)
  *  Profit:    own products sold + delivery charged + commission on sellers' sales + China shipping collected
  *             - buying cost of the own products sold - refunds - running expenses (all but stock buying,
@@ -22,6 +22,8 @@ export const PAID_VIA = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Ban
 export type MoneyMonth = {
   month: string
   cashIn: number; cashOut: number; netCash: number
+  /** shop counter money by payment (also inside cashIn), and how many counter sales */
+  counterCash: number; counterMobile: number; counterBank: number; counterSales: number
   orders: number; ownSales: number; sellerSales: number; delivery: number; commission: number; freightCollected: number
   cogs: number; refunds: number; payouts: number; expenses: number; stockBought: number; runningExpenses: number
   grossProfit: number; netProfit: number
@@ -51,17 +53,19 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
   const now = new Date(Date.now() + TZ_MS)
   const keys = Array.from({ length: months }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1 - i), 1)).toISOString().slice(0, 7))
   const since = new Date(Date.UTC(Number(keys[0].slice(0, 4)), Number(keys[0].slice(5, 7)) - 1, 1) - TZ_MS).toISOString()
-  const blank = (month: string): MoneyMonth => ({ month, cashIn: 0, cashOut: 0, netCash: 0, orders: 0, ownSales: 0, sellerSales: 0, delivery: 0, commission: 0, freightCollected: 0, cogs: 0, refunds: 0, payouts: 0, expenses: 0, stockBought: 0, runningExpenses: 0, grossProfit: 0, netProfit: 0 })
+  const blank = (month: string): MoneyMonth => ({ month, cashIn: 0, cashOut: 0, netCash: 0, counterCash: 0, counterMobile: 0, counterBank: 0, counterSales: 0, orders: 0, ownSales: 0, sellerSales: 0, delivery: 0, commission: 0, freightCollected: 0, cogs: 0, refunds: 0, payouts: 0, expenses: 0, stockBought: 0, runningExpenses: 0, grossProfit: 0, netProfit: 0 })
   const rows = new Map(keys.map((k) => [k, blank(k)]))
   const add = (k: string | null, f: keyof Omit<MoneyMonth, 'month'>, n: number) => { const r = k && rows.get(k); if (r) r[f] += n }
 
   type Order = { id: string; total_amount: number; payment_timestamp: string | null; created_at: string }
-  const [orders, refunds, freight, payouts, expenses] = await Promise.all([
+  type CounterSale = { id: string; total: number; paid_via: 'cash' | 'mobile_money' | 'bank'; created_at: string; shop_sale_items: { product_id: number | null; variant_id: number | null; product_name: string; quantity: number; price: number; unit_cost: number | null }[] }
+  const [orders, refunds, freight, payouts, expenses, counter] = await Promise.all([
     all<Order>((a, b) => db.from('orders').select('id, total_amount, payment_timestamp, created_at').in('payment_status', ['paid', 'success']).gte('created_at', new Date(new Date(since).getTime() - 30 * 864e5).toISOString()).range(a, b)),
     all<{ refund_amount: number | null; total_amount: number; refunded_at: string }>((a, b) => db.from('orders').select('refund_amount, total_amount, refunded_at').eq('refund_status', 'paid').gte('refunded_at', since).range(a, b)),
     all<{ import_freight_quote_tzs: number | null; import_freight_updated_at: string }>((a, b) => db.from('orders').select('import_freight_quote_tzs, import_freight_updated_at').eq('import_freight_status', 'paid').gte('import_freight_updated_at', since).range(a, b)),
     all<{ amount: number; paid_at: string }>((a, b) => db.from('supplier_payouts').select('amount, paid_at').gte('paid_at', since).range(a, b)),
     all<{ amount: number; spent_on: string; category: ExpenseCategory }>((a, b) => db.from('shop_expenses').select('amount, spent_on, category').is('voided_at', null).gte('spent_on', since.slice(0, 10)).range(a, b)),
+    all<CounterSale>((a, b) => db.from('shop_sales').select('id, total, paid_via, created_at, shop_sale_items(product_id, variant_id, product_name, quantity, price, unit_cost)').is('voided_at', null).gte('created_at', since).order('sale_no').range(a, b)),
   ])
   const paidMonth = new Map<string, string | null>()
   for (const o of orders) {
@@ -84,6 +88,14 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
   const ids = orders.filter((o) => rows.has(paidMonth.get(o.id) || '')).map((o) => o.id)
   type Item = { order_id: string; product_id: number | null; variant_id: number | null; product_name: string | null; quantity: number; price: number; total_price: number | null; unit_cost: number | null }
   const items = await inChunks<Item>(ids, 150, async (part) => (await db.from('order_items').select('order_id, product_id, variant_id, product_name, quantity, price, total_price, unit_cost').in('order_id', part)).data as Item[] || [])
+  // shop counter sales: same lines, same profit
+  for (const s of counter) {
+    const k = monthOf(s.created_at); const n = Number(s.total) || 0
+    paidMonth.set(s.id, k)
+    add(k, 'cashIn', n); add(k, 'counterSales', 1)
+    add(k, s.paid_via === 'cash' ? 'counterCash' : s.paid_via === 'bank' ? 'counterBank' : 'counterMobile', n)
+    for (const i of s.shop_sale_items) items.push({ ...i, order_id: s.id, total_price: i.quantity * Number(i.price) })
+  }
   const productIds = [...new Set(items.map((i) => i.product_id).filter((x): x is number => !!x))]
   const prods = await inChunks<{ id: number; name: string; supplier_id: string | null; cost_price: number | null }>(productIds, 300, async (part) => (await db.from('products').select('id, name, supplier_id, cost_price').in('id', part)).data || [])
   const prod = new Map(prods.map((p) => [Number(p.id), p]))

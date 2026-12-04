@@ -13,7 +13,7 @@ type Res = {
   movements: { id: number; product_id: number; variant_id: number | null; change: number; stock_after: number | null; reason: string; ref: string | null; note: string | null; created_at: string; name: string }[]
 }
 const REASON: Record<string, { label: string; tone: 'green' | 'orange' | 'slate' | 'blue' }> = {
-  purchase: { label: 'Bought', tone: 'green' }, adjustment: { label: 'Corrected', tone: 'orange' }, return: { label: 'Returned', tone: 'blue' }, change: { label: 'Order / edit', tone: 'slate' },
+  purchase: { label: 'Bought', tone: 'green' }, adjustment: { label: 'Corrected', tone: 'orange' }, return: { label: 'Returned', tone: 'blue' }, change: { label: 'Online order / edit', tone: 'slate' }, sale: { label: 'Shop sale', tone: 'green' },
 }
 
 function Adjust({ id, onDone }: { id: number; onDone: () => void }) {

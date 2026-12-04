@@ -14,7 +14,7 @@ import { clearAdminCache } from '@/components/kit'
 import { ownerOnlyPage, roleLabel, type AdminRole } from '@/lib/roles'
 import {
   ArrowLeft, BarChart3, Boxes, Plane, ExternalLink, FileText, FolderKanban, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
-  MessageSquare, Package, PiggyBank, Receipt, ShieldCheck, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
+  MessageSquare, Package, PiggyBank, Receipt, ShieldCheck, ShoppingCart, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent,
 } from 'lucide-react'
 
 /** Back: the page you came from in the admin; opened directly, it goes one level up instead. */
@@ -40,6 +40,7 @@ function BackButton() {
 const NAV: { group: string; items: { href: string; label: string; icon: React.ElementType; also?: string[] }[] }[] = [
   { group: '', items: [{ href: '/', label: 'Overview', icon: LayoutDashboard }] },
   { group: 'Sales', items: [
+    { href: '/counter', label: 'Shop counter', icon: ShoppingCart },
     { href: '/orders', label: 'Orders', icon: Package },
     { href: '/inbox', label: 'WhatsApp inbox', icon: MessageSquare },
     { href: '/offers', label: 'Price offers', icon: HandCoins },

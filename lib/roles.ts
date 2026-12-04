@@ -26,6 +26,7 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/shop-money$/ }, // profit and cash flow
   { path: /^\/api\/shop-money\/stock(\/|$)/ },
   { path: /^\/api\/shop-money\/expenses\/[^/]+$/, methods: ['DELETE'] }, // cancel an expense (staff may add them)
+  { path: /^\/api\/shop-sales\/[^/]+$/, methods: ['DELETE'] }, // cancel a shop sale (staff may sell)
   { path: /^\/api\/import-freight(\/|$)/, methods: ['PUT', 'POST', 'PATCH', 'DELETE'] }, // shipping prices
   { path: /^\/api\/export(\/|$)/ }, // data leaving the admin (customer details, money)
   { path: /^\/api\/sellers\/[^/]+\/documents$/ },

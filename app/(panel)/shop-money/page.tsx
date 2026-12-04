@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * Shop money (owners): the online shop's cash flow and profit by month. Shop only: Honic Projects and
+ * Shop money (owners): cash flow and profit by month, online orders and shop counter together. Shop only: Honic Projects and
  * company invoices are not in here. Numbers come from paid orders, refunds, seller payouts and expenses.
  */
 import { useState } from 'react'
@@ -14,6 +14,7 @@ type Month = {
   month: string; cashIn: number; cashOut: number; netCash: number; orders: number; ownSales: number; sellerSales: number; delivery: number
   commission: number; freightCollected: number; cogs: number; refunds: number; payouts: number; expenses: number; stockBought: number
   runningExpenses: number; grossProfit: number; netProfit: number
+  counterCash: number; counterMobile: number; counterBank: number; counterSales: number
 }
 type Res = {
   months: Month[]; totals: Omit<Month, 'month'>; linesWithoutCost: number
@@ -61,6 +62,7 @@ export default function ShopMoneyPage() {
   const [months, setMonths] = useState(6)
   const { data, error, loading } = useAdmin<Res>(`/api/shop-money?months=${months}`)
   const t = data?.totals
+  const counter = t ? t.counterCash + t.counterMobile + t.counterBank : 0
 
   const line = (label: string, n: number, sign: '+' | '−' | '=', hint?: string) => (
     <div className={`flex items-baseline justify-between gap-3 py-2 ${sign === '=' ? 'border-t border-slate-200 font-bold' : ''}`}>
@@ -71,7 +73,7 @@ export default function ShopMoneyPage() {
 
   return (
     <>
-      <PageHeader title="Shop money" text="The online shop only: orders, refunds, seller payouts, expenses and profit. Honic Projects and company invoices are not counted here.">
+      <PageHeader title="Shop money" text="Online and shop counter together: sales, refunds, seller payouts, expenses and profit. Honic Projects and company invoices are not counted here.">
         <select value={months} onChange={(e) => setMonths(Number(e.target.value))} aria-label="Period" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold">
           <option value={1}>This month</option><option value={3}>Last 3 months</option><option value={6}>Last 6 months</option><option value={12}>Last 12 months</option>
         </select>
@@ -82,11 +84,19 @@ export default function ShopMoneyPage() {
       {loading && !data ? <div className="h-96 animate-pulse rounded-2xl bg-white" /> : !data || !t ? null : (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Money in" icon={<ArrowDownLeft className="h-5 w-5" />} value={tsh(t.cashIn)} hint={`${t.orders} paid order${t.orders === 1 ? '' : 's'}`} />
+            <Stat label="Money in" icon={<ArrowDownLeft className="h-5 w-5" />} value={tsh(t.cashIn)} hint={`${t.orders} online order${t.orders === 1 ? '' : 's'}, ${t.counterSales} shop sale${t.counterSales === 1 ? '' : 's'}`} />
             <Stat label="Money out" icon={<ArrowUpRight className="h-5 w-5" />} value={tsh(t.cashOut)} hint="Refunds, payouts, expenses" />
             <Stat label="Net cash" tone={t.netCash < 0 ? 'red' : 'emerald'} icon={<Wallet className="h-5 w-5" />} value={tsh(t.netCash)} hint="In minus out" />
             <Stat label="Net profit" tone={t.netProfit < 0 ? 'red' : 'emerald'} icon={<PiggyBank className="h-5 w-5" />} value={tsh(t.netProfit)} hint={`Gross ${tsh(t.grossProfit)}`} />
           </div>
+
+          <Card title="Where the money came in">
+            {line('Online', t.cashIn - counter, '+')}
+            {line('Shop: cash', t.counterCash, '+')}
+            {line('Shop: mobile money', t.counterMobile, '+')}
+            {line('Shop: bank', t.counterBank, '+')}
+            {line('Money in', t.cashIn, '=')}
+          </Card>
 
           {data.linesWithoutCost > 0 && (
             <Notice tone="info"><AlertTriangle className="mr-1 inline h-4 w-4" />{data.linesWithoutCost} sold line{data.linesWithoutCost === 1 ? ' has' : 's have'} no buying price, so profit shows higher than it is. Add buying prices on those products (owners see the field in the product editor).</Notice>
@@ -147,11 +157,11 @@ export default function ShopMoneyPage() {
           <Card title="Month by month" pad={false}>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] text-sm">
-                <thead className="text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-2">Month</th><th className="px-3 py-2 text-right">Orders</th><th className="px-3 py-2 text-right">Money in</th><th className="px-3 py-2 text-right">Money out</th><th className="px-3 py-2 text-right">Net cash</th><th className="px-3 py-2 text-right">Gross profit</th><th className="px-3 py-2 text-right">Expenses</th><th className="px-5 py-2 text-right">Net profit</th></tr></thead>
+                <thead className="text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-2">Month</th><th className="px-3 py-2 text-right">Sales</th><th className="px-3 py-2 text-right">Money in</th><th className="px-3 py-2 text-right">Money out</th><th className="px-3 py-2 text-right">Net cash</th><th className="px-3 py-2 text-right">Gross profit</th><th className="px-3 py-2 text-right">Expenses</th><th className="px-5 py-2 text-right">Net profit</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {[...data.months].reverse().map((m) => (
                     <tr key={m.month}>
-                      <td className="px-5 py-2 font-medium">{monthName(m.month)}</td><td className="px-3 py-2 text-right tabular-nums">{m.orders}</td>
+                      <td className="px-5 py-2 font-medium">{monthName(m.month)}</td><td className="px-3 py-2 text-right tabular-nums">{m.orders + m.counterSales}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{tsh(m.cashIn)}</td><td className="px-3 py-2 text-right tabular-nums">{tsh(m.cashOut)}</td>
                       <td className={`px-3 py-2 text-right tabular-nums ${m.netCash < 0 ? 'text-red-600' : ''}`}>{tsh(m.netCash)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{tsh(m.grossProfit)}</td><td className="px-3 py-2 text-right tabular-nums">{tsh(m.runningExpenses)}</td>

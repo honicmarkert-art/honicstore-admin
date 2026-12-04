@@ -78,7 +78,7 @@ function OverviewInner() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Sales today" value={data ? tsh(data.revenue.today) : '…'} icon={<Wallet className="h-4 w-4" />} tone="emerald" />
         <Stat label="Last 7 days" value={data ? tsh(data.revenue.week) : '…'} icon={<Wallet className="h-4 w-4" />} tone="emerald" />
-        <Stat label="Last 30 days" value={data ? tsh(data.revenue.month) : '…'} hint={data ? `${data.orders.paidMonth} paid orders` : ''} icon={<Wallet className="h-4 w-4" />} tone="emerald" />
+        <Stat label="Last 30 days" value={data ? tsh(data.revenue.month) : '…'} hint={data ? `${data.orders.paidMonth} paid sales` : ''} icon={<Wallet className="h-4 w-4" />} tone="emerald" />
         <Stat label="Awaiting payment" value={data?.orders.awaitingPayment ?? '…'} hint="expire after 15 min" icon={<Clock className="h-4 w-4" />} href="/orders?view=unpaid" />
       </div>
 
@@ -90,7 +90,7 @@ function OverviewInner() {
                 <div key={d.date} className="group relative flex h-full flex-1 flex-col justify-end">
                   <div className="rounded-t-md bg-orange-400/90 transition group-hover:bg-orange-500" style={{ height: `${Math.max(2, (d.revenue / max) * 100)}%` }} />
                   <span className="mt-1 text-center text-[10px] text-slate-400">{new Date(d.date).getDate()}</span>
-                  <span className="pointer-events-none absolute -top-9 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white group-hover:block">{tsh(d.revenue)} · {d.orders} orders</span>
+                  <span className="pointer-events-none absolute -top-9 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white group-hover:block">{tsh(d.revenue)} · {d.orders} sales</span>
                 </div>
               ))}
             </div>

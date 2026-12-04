@@ -34,7 +34,7 @@ export default function ReportsPage() {
       {error && <div className="mb-4"><Notice tone="error">{error}</Notice></div>}
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Shop sales" value={data ? tsh(sum('sales')) : '…'} hint={data ? `${sum('orders')} paid orders · ${tsh(sum('refunds'))} refunded` : ''} tone="emerald" />
+        <Stat label="Shop sales" value={data ? tsh(sum('sales')) : '…'} hint={data ? `${sum('orders')} paid sales · ${tsh(sum('refunds'))} refunded` : ''} tone="emerald" />
         <Stat label="Commission earned" value={data ? tsh(sum('commission')) : '…'} hint="from sellers' completed sales" tone="sky" />
         <Stat label="Payouts sent" value={data ? tsh(sum('payouts')) : '…'} hint="to sellers" tone="orange" />
         <Stat label="Invoice payments" value={data ? tsh(sum('received')) : '…'} hint={data ? `of ${tsh(sum('invoiced'))} invoiced` : ''} />
@@ -57,7 +57,7 @@ export default function ReportsPage() {
           ))}
         </ul>
         <div className="hidden md:block">
-          <Table head={['Month', 'Paid orders', 'Shop sales', 'Refunds', 'After refunds', 'Commission', 'Payouts sent', 'Invoiced', 'Received']} loading={loading && !data}>
+          <Table head={['Month', 'Paid sales', 'Shop sales', 'Refunds', 'After refunds', 'Commission', 'Payouts sent', 'Invoiced', 'Received']} loading={loading && !data}>
             {[...rows].reverse().map((r) => (
               <tr key={r.month} className="hover:bg-slate-50">
                 <td className={`${td} font-semibold`}>{monthName(r.month)}<span className="mt-1 block h-1.5 rounded-full bg-emerald-100"><span className="block h-1.5 rounded-full bg-emerald-500" style={{ width: `${(r.sales / max) * 100}%` }} /></span></td>
