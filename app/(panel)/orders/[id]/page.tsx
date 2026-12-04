@@ -12,7 +12,7 @@ const SHOP_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://honiccompanystore
 type Addr = Record<string, string | undefined>
 type Detail = {
   order: {
-    id: string; order_number: string; reference_id: string; created_at: string; total_amount: number; payment_status: string; payment_timestamp: string | null; status: string; delivery_option: string; pickup_id: string | null; tracking_number: string | null; failure_reason: string | null; notes: string | null; promotion_code: string | null; shipping_address: Addr; billing_address: Addr; user_id: string | null
+    id: string; order_number: string; reference_id: string; created_at: string; total_amount: number; payment_status: string; payment_method: string | null; payment_timestamp: string | null; status: string; delivery_option: string; pickup_id: string | null; tracking_number: string | null; failure_reason: string | null; notes: string | null; promotion_code: string | null; shipping_address: Addr; billing_address: Addr; user_id: string | null
     refund_status: 'due' | 'paid' | null; refund_amount: number | null; refund_reference: string | null; refunded_at: string | null
     import_freight_mode: 'air' | 'sea' | null; import_freight_tzs: number | null; import_freight_status: 'included' | 'pending_quote' | 'quoted' | 'paid' | null; import_freight_quote_tzs: number | null; import_freight_reference: string | null
     import_freight_details: { chargeable?: number; unit?: string; rateUsd?: number; usd?: number; usdTzs?: number; measured?: number; unmeasured?: number; quoteNote?: string | null } | null
@@ -70,6 +70,12 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-5">
+          {!paid && (
+            <Card title="Customer is paying at the shop?">
+              <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Open it at the shop counter to change the items and take the payment.</p>
+                <Link href={`/counter?order=${o.id}`}><Btn variant="primary"><Store className="h-4 w-4" /> Take it to the shop counter</Btn></Link></div>
+            </Card>
+          )}
           {/* next step */}
           {!cancelled && (
             <Card title="Next step">
@@ -189,7 +195,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           </Card>
           <Card title="Payment">
             <p className="text-sm"><Badge tone={paid ? 'green' : 'slate'}>{paid ? 'Paid' : o.payment_status}</Badge></p>
-            {o.payment_timestamp && <p className="mt-2 text-xs text-slate-500">{when(o.payment_timestamp)} · mobile money</p>}
+            {o.payment_timestamp && <p className="mt-2 text-xs text-slate-500">{when(o.payment_timestamp)} · {({ shop_cash: 'cash at the shop', shop_mobile_money: 'mobile money at the shop', shop_bank: 'bank, at the shop' } as Record<string, string>)[o.payment_method || ''] || 'mobile money'}</p>}
             <p className="mt-1 break-all font-mono text-[11px] text-slate-400">{o.reference_id}</p>
           </Card>
           {!cancelled && (

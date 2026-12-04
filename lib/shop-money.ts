@@ -63,18 +63,20 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
   const add = (k: string | null, f: keyof Omit<MoneyMonth, 'month'>, n: number) => { const r = k && rows.get(k); if (r) r[f] += n }
 
   type Order = { id: string; status: string; refund_status: string | null; total_amount: number; payment_timestamp: string | null; created_at: string }
-  type CounterSale = { id: string; total: number; paid_via: 'cash' | 'mobile_money' | 'bank'; created_at: string; shop_sale_items: { product_id: number | null; variant_id: number | null; product_name: string; quantity: number; price: number; unit_cost: number | null }[] }
+  type CounterSale = { id: string; total: number; paid_via: 'cash' | 'mobile_money' | 'bank' | 'phone'; created_at: string; order_id: string | null; orders: { status: string; refund_status: string | null } | null; shop_sale_items: { product_id: number | null; variant_id: number | null; product_name: string; quantity: number; price: number; unit_cost: number | null }[] }
   const [orders, refunds, freight, payouts, expenses, counter] = await Promise.all([
     all<Order>((a, b) => db.from('orders').select('id, status, refund_status, total_amount, payment_timestamp, created_at').in('payment_status', ['paid', 'success']).gte('created_at', new Date(new Date(since).getTime() - 30 * 864e5).toISOString()).order('id').range(a, b)),
     all<{ refund_amount: number | null; total_amount: number; refunded_at: string }>((a, b) => db.from('orders').select('refund_amount, total_amount, refunded_at').eq('refund_status', 'paid').gte('refunded_at', since).order('id').range(a, b)),
     all<{ import_freight_quote_tzs: number | null; import_freight_updated_at: string }>((a, b) => db.from('orders').select('import_freight_quote_tzs, import_freight_updated_at').eq('import_freight_status', 'paid').gte('import_freight_updated_at', since).order('id').range(a, b)),
     all<{ amount: number; paid_at: string }>((a, b) => db.from('supplier_payouts').select('amount, paid_at').gte('paid_at', since).order('id').range(a, b)),
     all<{ amount: number; spent_on: string; category: ExpenseCategory }>((a, b) => db.from('shop_expenses').select('amount, spent_on, category').is('voided_at', null).gte('spent_on', since.slice(0, 10)).order('id').range(a, b)),
-    all<CounterSale>((a, b) => db.from('shop_sales').select('id, total, paid_via, created_at, shop_sale_items(product_id, variant_id, product_name, quantity, price, unit_cost)').is('voided_at', null).gte('created_at', since).order('sale_no').range(a, b)),
+    all<CounterSale>((a, b) => db.from('shop_sales').select('id, total, paid_via, created_at, order_id, orders(status, refund_status), shop_sale_items(product_id, variant_id, product_name, quantity, price, unit_cost)').is('voided_at', null).gte('created_at', since).order('sale_no').range(a, b)),
   ])
   const paidMonth = new Map<string, string | null>()
-  const sold = orders.filter((o) => o.status !== 'cancelled')
-  for (const o of orders) {
+  const atDesk = new Set(counter.map((s) => s.order_id)) // online orders paid at the shop: counted with the shop sales
+  const online = orders.filter((o) => !atDesk.has(o.id))
+  const sold = online.filter((o) => o.status !== 'cancelled')
+  for (const o of online) {
     const k = monthOf(o.payment_timestamp || o.created_at)
     add(k, 'cashIn', Number(o.total_amount) || 0)
     if (o.status === 'cancelled') { if (o.refund_status !== 'paid') add(k, 'refundDue', Number(o.total_amount) || 0); continue }
@@ -100,9 +102,11 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
   // shop counter sales: same lines, same profit
   for (const s of counter) {
     const k = monthOf(s.created_at); const n = Number(s.total) || 0
-    paidMonth.set(s.id, k)
-    add(k, 'cashIn', n); add(k, 'counterSales', 1)
+    add(k, 'cashIn', n)
     add(k, s.paid_via === 'cash' ? 'counterCash' : s.paid_via === 'bank' ? 'counterBank' : 'counterMobile', n)
+    if (s.orders?.status === 'cancelled') { if (s.orders.refund_status !== 'paid') add(k, 'refundDue', n); continue }
+    paidMonth.set(s.id, k); add(k, 'counterSales', 1)
+    if (s.order_id) paidMonth.set(s.order_id, k)
     for (const i of s.shop_sale_items) items.push({ ...i, order_id: s.id, total_price: i.quantity * Number(i.price) })
   }
   const productIds = [...new Set(items.map((i) => i.product_id).filter((x): x is number => !!x))]
@@ -113,7 +117,7 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
   const isOwn = (pid: number | null) => { const s = pid ? prod.get(pid)?.supplier_id : null; return !s || own.has(s) }
 
   // commission on sellers' lines (rate stored on the confirmed order line)
-  const confirmed = await inChunks<{ id: string; order_id: string }>(ids, 150, async (part) => must(await db.from('confirmed_orders').select('id, order_id').in('order_id', part)))
+  const confirmed = await inChunks<{ id: string; order_id: string }>([...ids, ...counter.flatMap((s) => (s.order_id ? [s.order_id] : []))], 150, async (part) => must(await db.from('confirmed_orders').select('id, order_id').in('order_id', part)))
   const confOrder = new Map(confirmed.map((c) => [c.id, c.order_id]))
   const confItems = await inChunks<{ confirmed_order_id: string; total_price: number; status: string; seller_id: string | null; commission_rate: number | null }>([...confOrder.keys()], 150, async (part) => must(await db.from('confirmed_order_items').select('confirmed_order_id, total_price, status, seller_id, commission_rate').in('confirmed_order_id', part)))
   for (const it of confItems) {
@@ -142,9 +146,9 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
   }
   // what the customer paid beyond the products = delivery / China shipping at checkout / mobile money minimum,
   // less any coupon discount (so it can be below zero)
-  for (const o of sold) {
+  for (const o of [...sold.map((x) => ({ id: x.id, total: x.total_amount })), ...counter]) {
     const k = paidMonth.get(o.id) || null
-    const extra = (Number(o.total_amount) || 0) - (itemsTotal.get(o.id) || 0)
+    const extra = (Number(o.total) || 0) - (itemsTotal.get(o.id) || 0)
     add(k, 'delivery', extra)
   }
 

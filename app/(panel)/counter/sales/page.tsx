@@ -1,7 +1,8 @@
 "use client"
 
 /** Shop sales of one day: totals by payment, closing the day (cash count), receipts, and cancelling (owners). */
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Banknote, Landmark, Smartphone, Wallet } from 'lucide-react'
 import { Badge, Btn, Card, Empty, Field, Notice, PageHeader, Stat, input, send, tsh, useAdmin } from '@/components/kit'
 import { useIsOwner } from '@/components/role'
@@ -10,15 +11,19 @@ import { ReceiptButton } from '@/components/receipt-button'
 import { COUNTER_PAID, tzDay, type Sale } from '@/lib/shop-counter'
 
 type Res = {
-  day: string; sales: Sale[]; totals: { all: number; cash: number; mobile_money: number; bank: number }
+  day: string; sales: Sale[]; totals: { all: number; cash: number; mobile_money: number; bank: number; phone: number }
   count: { expected: number; counted: number; note: string | null; updated_at: string } | null
 }
 const difference = (n: number) => (n === 0 ? 'matches the cash sales' : `${tsh(Math.abs(n))} ${n < 0 ? 'missing' : 'too much'}`)
 
 export default function CounterSalesPage() {
+  return <Suspense fallback={null}><SalesInner /></Suspense>
+}
+
+function SalesInner() {
   const owner = useIsOwner()
   const today = tzDay()
-  const [day, setDay] = useState(today)
+  const [day, setDay] = useState(useSearchParams().get('day') || today)
   const { data, error, loading, reload } = useAdmin<Res>(`/api/shop-sales?day=${day}`)
   const [counted, setCounted] = useState('')
   const [note, setNote] = useState('')
@@ -51,7 +56,7 @@ export default function CounterSalesPage() {
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Sold" value={t ? tsh(t.all) : '…'} icon={<Wallet className="h-5 w-5" />} tone="emerald" />
         <Stat label="Cash" value={t ? tsh(t.cash) : '…'} icon={<Banknote className="h-5 w-5" />} />
-        <Stat label="Mobile money" value={t ? tsh(t.mobile_money) : '…'} icon={<Smartphone className="h-5 w-5" />} />
+        <Stat label="Mobile money" value={t ? tsh(t.mobile_money + t.phone) : '…'} hint={t?.phone ? `${tsh(t.phone)} by phone request` : undefined} icon={<Smartphone className="h-5 w-5" />} />
         <Stat label="Bank" value={t ? tsh(t.bank) : '…'} icon={<Landmark className="h-5 w-5" />} />
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">

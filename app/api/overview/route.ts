@@ -27,7 +27,7 @@ export const GET = withAdmin(async ({ db, profile }) => {
     db.from('product_reviews').select('id', { count: 'exact', head: true }).gte('created_at', since(7)),
     loadProjects(db).catch(() => []),
     db.from('orders').select('import_freight_status').in('import_freight_status', ['pending_quote', 'quoted']).eq('payment_status', 'paid').neq('status', 'cancelled'),
-    db.from('shop_sales').select('total, created_at').is('voided_at', null).gte('created_at', since(30)).order('sale_no', { ascending: false }).limit(1000),
+    db.from('shop_sales').select('total, created_at, order_id').is('voided_at', null).gte('created_at', since(30)).order('sale_no', { ascending: false }).limit(1000),
   ])
   const liveProjects = projects.filter((p) => p.stage !== 'cancelled')
   const refundRows = refunds.data || []
@@ -44,7 +44,9 @@ export const GET = withAdmin(async ({ db, profile }) => {
   const sum = (arr: typeof list) => arr.reduce((s, o) => s + (Number(o.total_amount) || 0), 0)
   const inDays = (o: { created_at: string }, d: number) => new Date(o.created_at).getTime() >= now - d * 86400_000
 
-  // sales = online orders + shop counter
+  // sales = online orders + shop counter (an online order paid at the shop is a shop sale)
+  const atDesk = new Set((counter.data || []).map((s) => s.order_id))
+  const online = paid.filter((o) => !atDesk.has(o.id))
   const shop = (counter.data || []).map((s) => ({ created_at: s.created_at as string, total: Number(s.total) || 0 }))
   const shopSum = (arr: typeof shop) => arr.reduce((n, s) => n + s.total, 0)
 
@@ -52,7 +54,7 @@ export const GET = withAdmin(async ({ db, profile }) => {
   const days = Array.from({ length: 14 }, (_, i) => {
     const d = new Date(now - (13 - i) * 86400_000)
     const key = d.toISOString().slice(0, 10)
-    const dayPaid = paid.filter((o) => o.created_at.slice(0, 10) === key)
+    const dayPaid = online.filter((o) => o.created_at.slice(0, 10) === key)
     const dayShop = shop.filter((s) => s.created_at.slice(0, 10) === key)
     return { date: key, revenue: sum(dayPaid) + shopSum(dayShop), orders: dayPaid.length + dayShop.length }
   })
@@ -60,12 +62,12 @@ export const GET = withAdmin(async ({ db, profile }) => {
   const prods = products.data || []
   const people = profiles.data || []
   return adminJson({
-    revenue: { today: sum(paid.filter((o) => inDays(o, 1))) + shopSum(shop.filter((s) => inDays(s, 1))), week: sum(paid.filter((o) => inDays(o, 7))) + shopSum(shop.filter((s) => inDays(s, 7))), month: sum(paid) + shopSum(shop) },
+    revenue: { today: sum(online.filter((o) => inDays(o, 1))) + shopSum(shop.filter((s) => inDays(s, 1))), week: sum(online.filter((o) => inDays(o, 7))) + shopSum(shop.filter((s) => inDays(s, 7))), month: sum(online) + shopSum(shop) },
     orders: {
       toConfirm: paid.filter((o) => !confirmedIds.has(o.id)).length,
       toShip: (confirmed.data || []).filter((c) => c.status === 'confirmed').length,
       awaitingPayment: list.filter((o) => o.status === 'pending' && o.payment_status !== 'paid').length,
-      paidMonth: paid.length + shop.length,
+      paidMonth: online.length + shop.length,
     },
     products: { total: prods.length, outOfStock: prods.filter((p) => !p.in_stock || (p.stock_quantity ?? 1) <= 0).length, lowStock: prods.filter((p) => p.in_stock && (p.stock_quantity ?? 99) > 0 && (p.stock_quantity ?? 99) <= 3).length, hidden: prods.filter((p) => p.is_hidden).length },
     people: { customers: people.filter((p) => !p.is_supplier).length, newCustomers: people.filter((p) => !p.is_supplier && new Date(p.created_at).getTime() >= now - 30 * 86400_000).length, sellers: people.filter((p) => p.is_supplier).length, sellersToVerify: people.filter((p) => p.is_supplier && !p.is_verified).length },

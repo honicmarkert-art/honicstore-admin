@@ -1,5 +1,5 @@
 /** Shop counter: sales made in the physical shop. Shared by the server and the browser. */
-export const COUNTER_PAID = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank' } as const
+export const COUNTER_PAID = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank', phone: 'Phone payment' } as const
 export type CounterPaid = keyof typeof COUNTER_PAID
 
 export type SaleLine = { name: string; variant: string | null; quantity: number; price: number }

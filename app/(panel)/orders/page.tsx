@@ -6,10 +6,11 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { RefreshCw, Search, Store, Truck } from 'lucide-react'
 import { Badge, Btn, Card, Empty, PageHeader, Pager, Table, Tabs, input, td, tsh, ago, useAdmin } from '@/components/kit'
 
-type Row = { id: string; orderNumber: string; createdAt: string; total: number; paymentStatus: string; status: string; stage: string; delivery: string; customer: string; phone: string; city: string; items: number; refund: 'due' | 'paid' | null }
+type Row = { id: string; saleDay: string | null; deskSale: number | null; orderNumber: string; createdAt: string; total: number; paymentStatus: string; status: string; stage: string; delivery: string; customer: string; phone: string; city: string; items: number; refund: 'due' | 'paid' | null }
 type Res = { orders: Row[]; total: number; page: number; pageSize: number; counts: Record<string, number> }
 type View = 'all' | 'to_confirm' | 'to_ship' | 'on_the_way' | 'done' | 'unpaid' | 'cancelled' | 'refunds'
 
+const hrefOf = (o: Row) => (o.saleDay ? `/counter/sales?day=${o.saleDay}` : `/orders/${o.id}`)
 const STAGE: Record<string, { label: string; tone: 'orange' | 'violet' | 'blue' | 'green' | 'slate' | 'red' }> = {
   to_confirm: { label: 'To confirm', tone: 'orange' }, to_ship: { label: 'To ship', tone: 'violet' }, on_the_way: { label: 'On the way', tone: 'blue' },
   done: { label: 'Done', tone: 'green' }, unpaid: { label: 'Not paid', tone: 'slate' }, cancelled: { label: 'Cancelled', tone: 'red' },
@@ -30,12 +31,13 @@ function OrdersInner() {
     <span className="inline-flex flex-wrap gap-1">
       <Badge tone={STAGE[o.stage]?.tone || 'slate'}>{STAGE[o.stage]?.label || o.stage}</Badge>
       {o.refund === 'due' && <Badge tone="orange">Refund due</Badge>}
+      {o.deskSale && <Badge>Paid at the shop</Badge>}
     </span>
   )
 
   return (
     <>
-      <PageHeader title="Orders" text="Confirm paid orders, then mark them shipped or ready for pickup. Customers get the update automatically.">
+      <PageHeader title="Orders" text="Online orders and shop sales. Confirm paid orders, then mark them shipped or ready for pickup. Customers get the update automatically.">
         <Btn onClick={reload} busy={loading}><RefreshCw className="h-4 w-4" /> Refresh</Btn>
       </PageHeader>
       <Card pad={false}>
@@ -45,7 +47,7 @@ function OrdersInner() {
             { id: 'on_the_way', label: 'On the way', count: c.on_the_way || 0 }, { id: 'done', label: 'Done', count: c.done || 0 }, { id: 'unpaid', label: 'Not paid', count: c.unpaid || 0 }, { id: 'cancelled', label: 'Cancelled', count: c.cancelled || 0 },
             ...(c.refunds ? [{ id: 'refunds' as const, label: 'Refunds due', count: c.refunds }] : []),
           ]} />
-          <label className="relative block max-w-md"><span className="sr-only">Search orders</span><Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Order number, name or phone" className={`${input} pl-10`} /></label>
+          <label className="relative block max-w-md"><span className="sr-only">Search orders</span><Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Order or sale number, name or phone" className={`${input} pl-10`} /></label>
         </div>
         {error && <p className="px-5 py-3 text-sm text-red-600">{error}</p>}
         {/* phones: one card per order */}
@@ -54,14 +56,14 @@ function OrdersInner() {
           {data && data.orders.length === 0 && <li><Empty>No orders here.</Empty></li>}
           {data?.orders.map((o) => (
             <li key={o.id}>
-              <Link href={`/orders/${o.id}`} className="block px-4 py-3 active:bg-slate-50">
+              <Link href={hrefOf(o)} className="block px-4 py-3 active:bg-slate-50">
                 <div className="flex items-start justify-between gap-3">
-                  <span className="min-w-0"><span className="block font-semibold">{o.orderNumber}</span><span className="block truncate text-sm text-slate-600">{o.customer || '—'}{o.phone ? ` · ${o.phone}` : ''}</span></span>
+                  <span className="min-w-0"><span className="block font-semibold">{o.orderNumber}</span><span className="block truncate text-sm text-slate-600">{o.customer || (o.saleDay ? 'Shop counter' : '—')}{o.phone ? ` · ${o.phone}` : ''}</span></span>
                   <span className="shrink-0 text-right font-semibold tabular-nums">{tsh(o.total)}</span>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                   {badge(o)}
-                  <span className="inline-flex items-center gap-1">{o.delivery === 'pickup' ? <><Store className="h-3.5 w-3.5" /> Pickup</> : <><Truck className="h-3.5 w-3.5" /> {o.city || 'Delivery'}</>} · {ago(o.createdAt)}</span>
+                  <span className="inline-flex items-center gap-1">{o.delivery !== 'shipping' ? <><Store className="h-3.5 w-3.5" /> {o.saleDay ? 'Shop' : 'Pickup'}</> : <><Truck className="h-3.5 w-3.5" /> {o.city || 'Delivery'}</>} · {ago(o.createdAt)}</span>
                 </div>
               </Link>
             </li>
@@ -70,10 +72,10 @@ function OrdersInner() {
         <div className="hidden md:block">
         <Table head={['Order', 'Customer', 'Delivery', 'Placed', 'Total', 'Status']} loading={loading && !data} empty={data && data.orders.length === 0 ? <Empty>No orders here.</Empty> : null}>
           {data?.orders.map((o) => (
-            <tr key={o.id} onClick={() => router.push(`/orders/${o.id}`)} className="cursor-pointer hover:bg-slate-50">
-              <td className={td}><Link href={`/orders/${o.id}`} onClick={(e) => e.stopPropagation()} className="font-semibold text-slate-900 hover:text-orange-600">{o.orderNumber}</Link><span className="block text-xs text-slate-500">{o.items} item{o.items === 1 ? '' : 's'}</span></td>
-              <td className={td}><span className="block font-medium">{o.customer || '—'}</span><span className="block text-xs text-slate-500">{o.phone}</span></td>
-              <td className={`${td} text-slate-600`}>{o.delivery === 'pickup' ? <span className="inline-flex items-center gap-1"><Store className="h-3.5 w-3.5" /> Pickup</span> : <span className="inline-flex items-center gap-1"><Truck className="h-3.5 w-3.5" /> {o.city || 'Delivery'}</span>}</td>
+            <tr key={o.id} onClick={() => router.push(hrefOf(o))} className="cursor-pointer hover:bg-slate-50">
+              <td className={td}><Link href={hrefOf(o)} onClick={(e) => e.stopPropagation()} className="font-semibold text-slate-900 hover:text-orange-600">{o.orderNumber}</Link><span className="block text-xs text-slate-500">{o.items} item{o.items === 1 ? '' : 's'}</span></td>
+              <td className={td}><span className="block font-medium">{o.customer || (o.saleDay ? 'Shop counter' : '—')}</span><span className="block text-xs text-slate-500">{o.phone}</span></td>
+              <td className={`${td} text-slate-600`}>{o.delivery !== 'shipping' ? <span className="inline-flex items-center gap-1"><Store className="h-3.5 w-3.5" /> {o.saleDay ? 'Shop' : 'Pickup'}</span> : <span className="inline-flex items-center gap-1"><Truck className="h-3.5 w-3.5" /> {o.city || 'Delivery'}</span>}</td>
               <td className={`${td} whitespace-nowrap text-slate-500`}>{ago(o.createdAt)}</td>
               <td className={`${td} whitespace-nowrap font-semibold tabular-nums`}>{tsh(o.total)}</td>
               <td className={td}>{badge(o)}</td>

@@ -1,11 +1,12 @@
 import { withAdmin, adminJson } from '@/lib/route'
+import { tzDay } from '@/lib/shop-counter'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 /**
  * GET /api/orders?view=to_confirm|to_ship|on_the_way|done|unpaid|cancelled|all&q=&page=
- * "stage" combines payment, confirmation and delivery into one simple word for the team.
+ * Shop counter sales are in the same list. "stage" combines payment, confirmation and delivery into one simple word for the team.
  */
 const PAGE = 30
 
@@ -37,14 +38,27 @@ export const GET = withAdmin(async ({ db, request }) => {
     if (c === 'shipped' || c === 'ready_for_pickup') return 'on_the_way'
     return 'done'
   }
+  // shop counter sales (an online order paid at the desk is already in the list as that order)
+  let salesQuery = db.from('shop_sales').select('id, sale_no, total, created_at, voided_at, order_id, shop_sale_items(count)').order('sale_no', { ascending: false })
+  const saleNo = /^s-?(\d{1,9})$/i.exec(q)?.[1]
+  if (saleNo) salesQuery = salesQuery.eq('sale_no', Number(saleNo))
+  const { data: sales, error: salesError } = q && !saleNo ? { data: [], error: null } : await salesQuery.limit(1000)
+  if (salesError) return adminJson({ error: 'Could not load the shop sales' }, 500)
+  const atDesk = new Map((sales || []).filter((s) => s.order_id && !s.voided_at).map((s) => [s.order_id as string, s.sale_no as number]))
+  const shopRows = (sales || []).filter((s) => !s.order_id).map((s) => ({
+    id: s.id as string, saleDay: tzDay(s.created_at as string) as string | null, deskSale: null as number | null, orderNumber: `S-${s.sale_no}`, createdAt: s.created_at, total: Number(s.total) || 0,
+    paymentStatus: 'paid', status: s.voided_at ? 'cancelled' : 'picked_up', stage: s.voided_at ? 'cancelled' : 'done', delivery: 'shop',
+    customer: '', phone: '', city: '', refund: null as string | null, items: (s.shop_sale_items as unknown as { count: number }[])?.[0]?.count || 0,
+  }))
   const rows = (data || []).map((o) => ({
+    saleDay: null as string | null, deskSale: atDesk.get(o.id) ?? null,
     id: o.id, orderNumber: o.order_number, createdAt: o.created_at, total: Number(o.total_amount) || 0,
     paymentStatus: o.payment_status, status: confBy.get(o.id) || o.status, stage: stage(o), delivery: o.delivery_option,
     customer: (o.shipping_address as { fullName?: string } | null)?.fullName || '', phone: (o.shipping_address as { phone?: string } | null)?.phone || '',
     city: (o.shipping_address as { city?: string; region?: string } | null)?.city || (o.shipping_address as { region?: string } | null)?.region || '',
     refund: (o.refund_status as string | null) || null,
     items: (o.order_items as unknown as { count: number }[])?.[0]?.count || 0,
-  }))
+  })).concat(view === 'refunds' ? [] : shopRows).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
   const filtered = view === 'all' || view === 'refunds' ? rows : rows.filter((r) => r.stage === view)
   const counts = rows.reduce<Record<string, number>>((acc, r) => { acc[r.stage] = (acc[r.stage] || 0) + 1; return acc }, {})
   // refunds due are counted on their own (those orders are also in "cancelled")
