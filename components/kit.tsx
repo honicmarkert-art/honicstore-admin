@@ -154,7 +154,7 @@ export function Stat({ label, value, hint, tone = 'slate', href, icon }: { label
   const body = (
     <div className={`${card} h-full p-4 transition ${href ? 'hover:border-orange-300 hover:shadow-md' : ''}`}>
       <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>{icon && <span className={`grid h-8 w-8 place-items-center rounded-lg ${tones[tone]}`}>{icon}</span>}</div>
-      <p className="mt-2 text-2xl font-black tabular-nums text-slate-900">{value}</p>
+      <p className="mt-2 text-lg font-black tabular-nums sm:text-2xl text-slate-900">{value}</p>
       {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
     </div>
   )
@@ -219,17 +219,26 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <p className="px-5 py-12 text-center text-sm text-slate-500">{children}</p>
 }
 
-export function Pager({ page, total, pageSize, onPage }: { page: number; total: number; pageSize: number; onPage: (p: number) => void }) {
+/** Page numbers under a list. Hidden when everything fits on one page, unless `always`. */
+export function Pager({ page, total, pageSize, onPage, always }: { page: number; total: number; pageSize: number; onPage: (p: number) => void; always?: boolean }) {
   const pages = Math.max(1, Math.ceil(total / pageSize))
-  if (pages <= 1) return null
+  if (!total || (pages <= 1 && !always)) return null
+  const near = Array.from({ length: pages }, (_, i) => i + 1).filter((n) => n === 1 || n === pages || Math.abs(n - page) <= 1)
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-500">
-      <span>{(page - 1) * pageSize + 1}–{Math.min(total, page * pageSize)} of {total}</span>
-      <span className="flex gap-1">
+    <nav aria-label="Pages" className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-500">
+      <span className="tabular-nums">{(page - 1) * pageSize + 1}–{Math.min(total, page * pageSize)} of {total.toLocaleString('en-US')}</span>
+      <span className="flex items-center gap-1">
         <Btn small variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><ChevronLeft className="h-4 w-4" /></Btn>
+        <span className="px-2 tabular-nums sm:hidden">{page} / {pages}</span>
+        {near.map((n, i) => (
+          <span key={n} className="hidden items-center sm:flex">
+            {i > 0 && n - near[i - 1] > 1 && <span className="px-1.5">…</span>}
+            <button type="button" onClick={() => onPage(n)} aria-label={`Page ${n}`} aria-current={n === page ? 'page' : undefined} className={`h-8 min-w-8 rounded-lg px-2 text-sm font-semibold tabular-nums transition ${n === page ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{n}</button>
+          </span>
+        ))}
         <Btn small variant="secondary" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page"><ChevronRight className="h-4 w-4" /></Btn>
       </span>
-    </div>
+    </nav>
   )
 }
 

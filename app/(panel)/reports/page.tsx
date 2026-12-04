@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Download } from 'lucide-react'
 import { ActivityReport } from '@/components/activity-report'
-import { Btn, Card, Field, Notice, PageHeader, Stat, Table, Tabs, td, tsh, input, useAdmin } from '@/components/kit'
+import { Btn, Card, Field, Notice, PageHeader, Pager, Stat, Table, td, tsh, input, useAdmin } from '@/components/kit'
 
 type Month = { month: string; sales: number; orders: number; refunds: number; net: number; commission: number; payouts: number; invoiced: number; received: number }
 
@@ -21,7 +21,11 @@ export default function ReportsPage() {
   return (
     <>
       <PageHeader title="Reports" text="What you bought, sold and spent, in Tanzania time. Owners only; every download is logged." />
-      <div className="mb-5"><Tabs value={tab} onChange={setTab} items={[{ id: 'log', label: 'Buying and selling' }, { id: 'months', label: 'Monthly totals' }]} /></div>
+      <div className="mb-5 flex gap-6 border-b border-slate-200">
+        {([['log', 'Buying and selling'], ['months', 'Monthly totals']] as const).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setTab(id)} aria-pressed={tab === id} className={`-mb-px border-b-2 pb-2.5 text-sm font-semibold transition ${tab === id ? 'border-orange-500 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>{label}</button>
+        ))}
+      </div>
       {tab === 'log' ? <ActivityReport key={product} product={product} /> : <MonthlyTotals />}
     </>
   )
@@ -32,22 +36,24 @@ function MonthlyTotals() {
   const { data, error, loading } = useAdmin<{ months: Month[] }>(`/api/reports?months=${months}`)
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [page, setPage] = useState(1)
   const rows = data?.months || []
+  const shown = [...rows].reverse().slice((page - 1) * 12, page * 12)
   const sum = (f: keyof Omit<Month, 'month'>) => rows.reduce((s, r) => s + r[f], 0)
   const range = `${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`
   const max = Math.max(1, ...rows.map((r) => r.sales))
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap gap-2">
-        <select aria-label="Period" className={`${input} w-auto py-2`} value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <select aria-label="Period" className={`${input} !w-auto py-2`} value={months} onChange={(e) => { setMonths(Number(e.target.value)); setPage(1) }}>
           <option value={6}>Last 6 months</option><option value={12}>Last 12 months</option><option value={24}>Last 24 months</option>
         </select>
         <a href={`/api/export?type=monthly&months=${months}`}><Btn><Download className="h-4 w-4" /> Download</Btn></a>
       </div>
       {error && <div className="mb-4"><Notice tone="error">{error}</Notice></div>}
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Shop sales" value={data ? tsh(sum('sales')) : '…'} hint={data ? `${sum('orders')} paid sales · ${tsh(sum('refunds'))} refunded` : ''} tone="emerald" />
         <Stat label="Commission earned" value={data ? tsh(sum('commission')) : '…'} hint="from sellers' completed sales" tone="sky" />
         <Stat label="Payouts sent" value={data ? tsh(sum('payouts')) : '…'} hint="to sellers" tone="orange" />
@@ -55,12 +61,12 @@ function MonthlyTotals() {
       </div>
 
       <Card title="Month by month" pad={false}>
-        {/* phones: one card per month */}
-        <ul className="divide-y divide-slate-100 md:hidden">
-          {[...rows].reverse().map((r) => (
+        {/* phones and tablets: one card per month */}
+        <ul className="divide-y divide-slate-100 xl:hidden">
+          {shown.map((r) => (
             <li key={r.month} className="px-4 py-3 text-sm">
               <p className="font-bold">{monthName(r.month)}</p>
-              <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-xs md:grid-cols-4 md:gap-x-6">
                 <dt className="text-slate-500">Shop sales</dt><dd className="text-right tabular-nums">{tsh(r.sales)} · {r.orders}</dd>
                 <dt className="text-slate-500">Refunds</dt><dd className="text-right tabular-nums">{tsh(r.refunds)}</dd>
                 <dt className="text-slate-500">Commission</dt><dd className="text-right tabular-nums">{tsh(r.commission)}</dd>
@@ -70,9 +76,9 @@ function MonthlyTotals() {
             </li>
           ))}
         </ul>
-        <div className="hidden md:block">
+        <div className="hidden xl:block">
           <Table head={['Month', 'Paid sales', 'Shop sales', 'Refunds', 'After refunds', 'Commission', 'Payouts sent', 'Invoiced', 'Received']} loading={loading && !data}>
-            {[...rows].reverse().map((r) => (
+            {shown.map((r) => (
               <tr key={r.month} className="hover:bg-slate-50">
                 <td className={`${td} font-semibold`}>{monthName(r.month)}<span className="mt-1 block h-1.5 rounded-full bg-emerald-100"><span className="block h-1.5 rounded-full bg-emerald-500" style={{ width: `${(r.sales / max) * 100}%` }} /></span></td>
                 <td className={`${td} tabular-nums`}>{r.orders}</td>
@@ -87,6 +93,7 @@ function MonthlyTotals() {
             ))}
           </Table>
         </div>
+        <Pager page={page} total={rows.length} pageSize={12} onPage={setPage} />
       </Card>
 
       <Card title="Download for Excel" className="mt-5">

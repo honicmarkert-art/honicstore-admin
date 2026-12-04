@@ -2,6 +2,12 @@
 export const COUNTER_PAID = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank', phone: 'Phone payment' } as const
 export type CounterPaid = keyof typeof COUNTER_PAID
 
+/** Mobile money service of a Tanzanian number, from its first digits (same list as the shop's checkout); null when not known. */
+export function mobileMoney(phone: string) {
+  const p = phone.replace(/\D/g, '').replace(/^(255|0)/, '').slice(0, 2)
+  return ['74', '75', '76'].includes(p) ? 'M-Pesa (Vodacom)' : ['68', '69', '78'].includes(p) ? 'Airtel Money' : ['65', '67', '71', '77'].includes(p) ? 'Mixx by Yas' : ['61', '62'].includes(p) ? 'HaloPesa (Halotel)' : null
+}
+
 export type SaleLine = { name: string; variant: string | null; quantity: number; price: number }
 export type Sale = {
   id: string; no: number; total: number; paidVia: CounterPaid; at: string; by: string

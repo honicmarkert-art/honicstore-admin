@@ -10,7 +10,7 @@ import { CheckCircle2, Minus, Package, Plus, Search, Smartphone, Trash2, X } fro
 import { Btn, Card, Empty, Notice, PageHeader, input, send, tsh, useAdmin } from '@/components/kit'
 import { CounterTabs } from '@/components/counter-tabs'
 import { ReceiptButton } from '@/components/receipt-button'
-import { COUNTER_PAID, type CounterPaid, type Sale } from '@/lib/shop-counter'
+import { COUNTER_PAID, mobileMoney, type CounterPaid, type Sale } from '@/lib/shop-counter'
 
 type Option = { id: number; name: string; price: number; stock: number }
 type Product = { id: number; name: string; sku: string | null; image: string | null; price: number; stock: number; options: Option[] }
@@ -73,6 +73,7 @@ function Counter() {
   }
   const extra = !order ? 0 : order.takeNow ? Math.min(0, order.extra) : order.extra // no delivery fee when they take it now
   const total = cart.reduce((n, l) => n + l.price * l.quantity, 0) + extra
+  const network = mobileMoney(phone)
   const pieces = cart.reduce((n, l) => n + l.quantity, 0)
 
   const items = () => cart.map(({ product_id, variant_id, quantity, price }) => ({ product_id, variant_id, quantity, price }))
@@ -211,9 +212,10 @@ function Counter() {
               ))}
             </div>
             {paid === 'phone' && <input inputMode="tel" value={phone} disabled={busy || !!waiting} onChange={(e) => setPhone(e.target.value)} placeholder="Customer's mobile money number" aria-label="Customer's mobile money number" maxLength={16} className={`${input} mt-3`} />}
+            {paid === 'phone' && network && !waiting && <p className="mt-1.5 text-sm text-slate-600" aria-live="polite">Provider: <b className="text-slate-900">{network}</b></p>}
             {waiting ? (
               <div className="mt-3 rounded-xl bg-sky-50 p-3 text-sm text-sky-900" role="status">
-                <p className="flex items-center gap-2 font-semibold"><Smartphone className="h-4 w-4 animate-pulse" /> Waiting for the customer to approve on their phone</p>
+                <p className="flex items-center gap-2 font-semibold"><Smartphone className="h-4 w-4 shrink-0 animate-pulse" /> Waiting for the customer to approve {network ? `with ${network}` : 'on their phone'}</p>
                 <button type="button" onClick={() => setWaiting(null)} className="mt-2 font-semibold underline">Stop waiting</button>
               </div>
             ) : <Btn variant="primary" busy={busy} disabled={busy || !cart.length || total < 0 || cart.some((l) => !l.quantity) || (paid === 'phone' && !phone.trim())} onClick={paid === 'phone' ? request : sell} className="mt-3 w-full justify-center py-3.5 text-base">{paid === 'phone' ? 'Send payment request' : 'Sell'}</Btn>}
