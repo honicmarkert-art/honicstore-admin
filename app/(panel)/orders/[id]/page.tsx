@@ -2,10 +2,10 @@
 
 import { use, useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, Download, MapPin, MessageCircle, Phone, Store, Truck, XCircle } from 'lucide-react'
+import { Check, CheckCircle2, Download, MapPin, MessageCircle, Phone, Store, Truck, XCircle } from 'lucide-react'
 import { Badge, Btn, Card, Field, Notice, PageHeader, input, send, tsh, when, useAdmin } from '@/components/kit'
 import { useIsOwner } from '@/components/role'
-import { stageBadge } from '@/components/order-stage'
+import { payBadge, stageBadge } from '@/components/order-stage'
 
 const SHOP_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://honiccompanystore.com').replace(/\/$/, '')
 
@@ -58,30 +58,38 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const st = data.confirmed?.status || o.status
   const phone = String(a.phone || '').replace(/\D/g, '')
   const waPhone = phone.startsWith('255') ? phone : phone ? `255${phone.replace(/^0/, '')}` : ''
+  const last = pickup ? 'picked_up' : 'delivered'
+  const steps = [['Placed', true], ['Paid', paid], ['Confirmed', !!data.confirmed], [pickup ? 'Ready' : 'Shipped', [last, 'shipped', 'ready_for_pickup'].includes(st)], [pickup ? 'Picked up' : 'Delivered', st === last]] as const
+  const at = steps.findIndex(([, done]) => !done)
   const ref = String(o.reference_id || '').replace(/[^A-Za-z0-9]/g, '').toLowerCase()
 
   return (
     <>
-      <PageHeader back={{ href: '/orders', label: 'Orders' }} title={o.order_number} text={<>Placed {when(o.created_at)} · {stageBadge({ paymentStatus: o.payment_status, status: st, confirmed: !!data.confirmed })}</>}>
+      <PageHeader back={{ href: '/orders', label: 'Orders' }} title={o.order_number} text={<span className="flex flex-wrap items-center gap-2">{payBadge({ paymentStatus: o.payment_status, refund: o.refund_status })}{(paid || cancelled) && stageBadge({ paymentStatus: o.payment_status, status: cancelled ? 'cancelled' : st, confirmed: !!data.confirmed })}<span>{when(o.created_at)}</span></span>}>
         {paid && ref && <a href={`${SHOP_URL}/api/orders/invoice/${ref}`} target="_blank" rel="noopener noreferrer"><Btn><Download className="h-4 w-4" /> Invoice PDF</Btn></a>}
-        {waPhone && <a href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Habari ${String(a.fullName || '').split(' ')[0]}, kuhusu oda yako ${o.order_number}: `)}`} target="_blank" rel="noopener noreferrer"><Btn><MessageCircle className="h-4 w-4" /> WhatsApp</Btn></a>}
       </PageHeader>
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-5">
-          {!paid && (
-            <Card title="Customer is paying at the shop?">
-              <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Open it at the shop counter to change the items and take the payment.</p>
-                <Link href={`/counter?order=${o.id}`}><Btn variant="primary"><Store className="h-4 w-4" /> Take it to the shop counter</Btn></Link></div>
-            </Card>
-          )}
-          {/* next step */}
+          {/* where it is, and the one thing to do next */}
           {!cancelled && (
-            <Card title="Next step">
-              {!paid ? <p className="text-sm text-slate-600">Waiting for payment. Unpaid orders are cancelled automatically after 15 minutes.</p>
+            <Card>
+              <ol className="isolate mb-5 grid grid-cols-5">
+                {steps.map(([label, done], i) => (
+                  <li key={label} aria-current={i === at ? 'step' : undefined} className="relative flex flex-col items-center gap-1.5 text-center">
+                    {i > 0 && <span className={`absolute right-1/2 top-3.5 h-0.5 w-full ${done ? 'bg-emerald-500' : 'bg-slate-200'}`} />}
+                    <span className={`relative z-10 grid h-7 w-7 place-items-center rounded-full text-xs font-bold ${done ? 'bg-emerald-500 text-white' : i === at ? 'bg-orange-500 text-white ring-4 ring-orange-100' : 'bg-slate-200 text-slate-500'}`}>{done ? <Check className="h-4 w-4" /> : i + 1}</span>
+                    <span className={`text-[11px] sm:text-xs ${i === at ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{label}</span>
+                  </li>
+                ))}
+              </ol>
+              <div className="rounded-xl bg-slate-50 p-4">
+              {!paid ? (
+                <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Not paid{o.failure_reason ? ` (${o.failure_reason.toLowerCase()})` : ''}. Customer paying in the shop, with cash or another way? Move the order to the counter.</p><Link href={`/counter?order=${o.id}`}><Btn variant="primary"><Store className="h-4 w-4" /> Pay at counter</Btn></Link></div>
+              )
                 : !data.confirmed ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Paid. Check stock, then confirm so the seller can prepare it.</p><Btn variant="primary" busy={busy === 'confirm'} onClick={() => act('confirm', { action: 'confirm' }, 'Order confirmed.')}><CheckCircle2 className="h-4 w-4" /> Confirm order</Btn></div>
+                  <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Check that everything is in stock, then confirm.</p><Btn variant="primary" busy={busy === 'confirm'} onClick={() => act('confirm', { action: 'confirm' }, 'Order confirmed.')}><CheckCircle2 className="h-4 w-4" /> Confirm order</Btn></div>
                 ) : st === 'confirmed' ? (
                   pickup ? (
                     <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">When it is at the store, mark it ready. The customer gets the pickup message.</p><Btn variant="primary" busy={busy === 'ready'} onClick={() => act('ready', { action: 'status', status: 'ready_for_pickup' }, 'Marked ready for pickup. The customer is notified.')}><Store className="h-4 w-4" /> Ready for pickup</Btn></div>
@@ -96,37 +104,16 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                 ) : st === 'ready_for_pickup' ? (
                   <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Waiting at the store (pickup ID <b className="font-mono">{o.pickup_id}</b>). Check their ID and pickup ID.</p><Btn variant="primary" busy={busy === 'picked'} onClick={() => act('picked', { action: 'status', status: 'picked_up' }, 'Marked picked up.')}><CheckCircle2 className="h-4 w-4" /> Picked up</Btn></div>
                 ) : <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Completed.</p>}
-            </Card>
-          )}
-          {o.import_freight_status && (
-            <Card title={`Shipping from China · ${o.import_freight_mode === 'sea' ? 'Sea' : 'Air'}`}>
-              {(() => {
-                const d = o.import_freight_details || {}
-                const priced = d.measured ? <p className="text-sm text-slate-600">In the order total: <b className="tabular-nums">{tsh(o.import_freight_tzs)}</b> for {d.measured} item{d.measured === 1 ? '' : 's'} ({d.chargeable} {d.unit} at ${d.rateUsd}/{d.unit}, TSh {Number(d.usdTzs || 0).toLocaleString('en-US')}/US$).</p> : null
-                if (o.import_freight_status === 'included') return <>{priced}<p className="mt-1 flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Fully paid with the order.</p></>
-                if (o.import_freight_status === 'paid') return <>{priced}<p className="mt-1 flex items-start gap-2 text-sm text-emerald-700"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /><span>Shipping after weighing: <b className="tabular-nums">{tsh(o.import_freight_quote_tzs)}</b> paid · <span className="font-mono">{o.import_freight_reference}</span></span></p></>
-                return (
-                  <div className="space-y-3">
-                    {priced}
-                    <Notice tone="info">{d.unmeasured || 'Some'} item{d.unmeasured === 1 ? '' : 's'} had no size or weight. Weigh the parcel when it arrives, set the shipping price here and tell the customer; they pay it on delivery or pickup.</Notice>
-                    {o.import_freight_status === 'quoted' && <p className="text-sm">Price set: <b className="tabular-nums">{tsh(o.import_freight_quote_tzs)}</b>{d.quoteNote ? ` · ${d.quoteNote}` : ''}. Waiting for payment.</p>}
-                    <div className="grid gap-3 sm:grid-cols-[150px_1fr_auto] sm:items-end">
-                      <Field label="Shipping price (TSh)"><input inputMode="numeric" value={freightAmount} onChange={(e) => setFreightAmount(e.target.value.replace(/D/g, ''))} className={`${input} tabular-nums`} placeholder={o.import_freight_quote_tzs ? String(Math.round(o.import_freight_quote_tzs)) : ''} /></Field>
-                      <Field label="Note (weight / size measured)"><input value={freightNote} maxLength={300} onChange={(e) => setFreightNote(e.target.value)} className={input} placeholder="e.g. 2.4 kg, 30×20×15 cm" /></Field>
-                      <Btn variant={o.import_freight_status === 'quoted' ? 'secondary' : 'primary'} busy={busy === 'fquote'} disabled={!freightAmount} onClick={() => act('fquote', { action: 'freight_quote', amount: Number(freightAmount), note: freightNote || undefined }, 'Shipping price saved. Tell the customer the amount.')}>{o.import_freight_status === 'quoted' ? 'Change price' : 'Set price'}</Btn>
-                    </div>
-                    {o.import_freight_status === 'quoted' && (
-                      <div className="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-[1fr_auto] sm:items-end">
-                        <Field label="Paid: transaction ID or receipt number"><input value={freightRef} maxLength={80} onChange={(e) => setFreightRef(e.target.value)} className={input} /></Field>
-                        <Btn variant="primary" busy={busy === 'fpaid'} disabled={freightRef.trim().length < 2} onClick={() => act('fpaid', { action: 'freight_paid', reference: freightRef.trim() }, 'Shipping payment recorded.')}>Record payment</Btn>
-                      </div>
-                    )}
-                  </div>
-                )
-              })()}
+              </div>
+              {paid && ['pending_quote', 'quoted'].includes(o.import_freight_status || '') && (
+                <a href="#shipping" className="mt-3 block rounded-xl bg-orange-50 px-4 py-2.5 text-sm font-semibold text-orange-800 hover:bg-orange-100">{o.import_freight_status === 'quoted' ? `Collect ${tsh(o.import_freight_quote_tzs)} for shipping from China before handing it over` : 'Shipping from China has no price yet. Set it when the parcel is weighed'} ↓</a>
+              )}
             </Card>
           )}
           {cancelled && <Notice tone="error">Cancelled{o.failure_reason ? `: ${o.failure_reason}` : ''}.</Notice>}
+          {cancelled && !paid && (
+            <Card><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">The customer came to pay after all? Paying at the counter opens this order again.</p><Link href={`/counter?order=${o.id}`}><Btn variant="primary"><Store className="h-4 w-4" /> Pay at counter</Btn></Link></div></Card>
+          )}
           {cancelled && paid && !isOwner && o.refund_status !== 'paid' && <Notice tone="info">A refund of {tsh(o.refund_amount ?? o.total_amount)} is due. An owner sends it and records it.</Notice>}
           {cancelled && paid && isOwner && (
             <Card title="Refund">
@@ -166,6 +153,34 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             </dl>
           </Card>
 
+          {o.import_freight_status && (
+            <div id="shipping" className="scroll-mt-20"><Card title={`Shipping from China · ${o.import_freight_mode === 'sea' ? 'Sea' : 'Air'}`}>
+              {(() => {
+                const d = o.import_freight_details || {}
+                const priced = d.measured ? <p className="text-sm text-slate-600">In the order total: <b className="tabular-nums">{tsh(o.import_freight_tzs)}</b> for {d.measured} item{d.measured === 1 ? '' : 's'} ({d.chargeable} {d.unit} at ${d.rateUsd}/{d.unit}, TSh {Number(d.usdTzs || 0).toLocaleString('en-US')}/US$).</p> : null
+                if (o.import_freight_status === 'included') return <>{priced}<p className="mt-1 flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Fully paid with the order.</p></>
+                if (o.import_freight_status === 'paid') return <>{priced}<p className="mt-1 flex items-start gap-2 text-sm text-emerald-700"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /><span>Shipping after weighing: <b className="tabular-nums">{tsh(o.import_freight_quote_tzs)}</b> paid · <span className="font-mono">{o.import_freight_reference}</span></span></p></>
+                return (
+                  <div className="space-y-3">
+                    {priced}
+                    <Notice tone="info">{d.unmeasured || 'Some'} item{d.unmeasured === 1 ? '' : 's'} had no size or weight. Weigh the parcel when it arrives and set the price here. The customer pays it on delivery or pickup.</Notice>
+                    {o.import_freight_status === 'quoted' && <p className="text-sm">Price set: <b className="tabular-nums">{tsh(o.import_freight_quote_tzs)}</b>{d.quoteNote ? ` · ${d.quoteNote}` : ''}. Waiting for payment.</p>}
+                    <div className="grid gap-3 sm:grid-cols-[150px_1fr_auto] sm:items-end">
+                      <Field label="Shipping price (TSh)"><input inputMode="numeric" value={freightAmount} onChange={(e) => setFreightAmount(e.target.value.replace(/\D/g, ''))} className={`${input} tabular-nums`} placeholder={o.import_freight_quote_tzs ? String(Math.round(o.import_freight_quote_tzs)) : ''} /></Field>
+                      <Field label="Note (weight / size measured)"><input value={freightNote} maxLength={300} onChange={(e) => setFreightNote(e.target.value)} className={input} placeholder="e.g. 2.4 kg, 30×20×15 cm" /></Field>
+                      <Btn variant={o.import_freight_status === 'quoted' ? 'secondary' : 'primary'} busy={busy === 'fquote'} disabled={!freightAmount} onClick={() => act('fquote', { action: 'freight_quote', amount: Number(freightAmount), note: freightNote || undefined }, 'Shipping price saved. Tell the customer the amount.')}>{o.import_freight_status === 'quoted' ? 'Change price' : 'Set price'}</Btn>
+                    </div>
+                    {o.import_freight_status === 'quoted' && (
+                      <div className="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                        <Field label="Paid: transaction ID or receipt number"><input value={freightRef} maxLength={80} onChange={(e) => setFreightRef(e.target.value)} className={input} /></Field>
+                        <Btn variant="primary" busy={busy === 'fpaid'} disabled={freightRef.trim().length < 2} onClick={() => act('fpaid', { action: 'freight_paid', reference: freightRef.trim() }, 'Shipping payment recorded.')}>Record payment</Btn>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
+            </Card></div>
+          )}
           <Card title="Timeline">
             <ol className="space-y-3 text-sm">
               <li className="flex gap-3"><span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-slate-300" /><span><b>Placed</b> <span className="text-slate-500">{when(o.created_at)}</span></span></li>
@@ -177,14 +192,25 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         </div>
 
         <aside className="space-y-5">
+          <Card title="Payment" action={payBadge({ paymentStatus: o.payment_status, refund: o.refund_status })}>
+            <p className="text-2xl font-black tabular-nums">{tsh(o.total_amount)}</p>
+            <p className="mt-1 text-sm text-slate-600">{paid ? `${({ shop_cash: 'Cash at the shop', shop_mobile_money: 'Mobile money at the shop', shop_bank: 'Bank, at the shop' } as Record<string, string>)[o.payment_method || ''] || 'Mobile money'}${o.payment_timestamp ? ` · ${when(o.payment_timestamp)}` : ''}` : 'No money received.'}</p>
+            <p className="mt-1 break-all font-mono text-[11px] text-slate-400">{o.reference_id}</p>
+          </Card>
           <Card title="Customer">
             <p className="font-semibold">{a.fullName || '—'}</p>
-            {a.phone && <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600"><Phone className="h-3.5 w-3.5" /> {a.phone}</p>}
+            {a.phone && <p className="mt-1 text-sm text-slate-600">{a.phone}</p>}
             {(data.accountEmail || a.email) && <p className="mt-1 break-all text-sm text-slate-600">{data.accountEmail || a.email}</p>}
             <div className="mt-3 flex flex-wrap gap-1.5">
               {o.user_id ? <Link href={`/customers/${o.user_id}`}><Badge tone="blue">Account</Badge></Link> : <Badge>Guest</Badge>}
               {data.whatsapp?.updates_opt_in && <Badge tone="green">WhatsApp updates</Badge>}
             </div>
+            {waPhone && (
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <a href={`tel:+${waPhone}`}><Btn className="w-full"><Phone className="h-4 w-4" /> Call</Btn></a>
+                <a href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Habari ${String(a.fullName || '').split(' ')[0]}, kuhusu oda yako ${o.order_number}: `)}`} target="_blank" rel="noopener noreferrer"><Btn className="w-full"><MessageCircle className="h-4 w-4" /> WhatsApp</Btn></a>
+              </div>
+            )}
           </Card>
           <Card title={pickup ? 'Store pickup' : 'Delivery address'}>
             {pickup ? <p className="text-sm">Pickup ID <b className="font-mono">{o.pickup_id}</b></p> : (
@@ -193,14 +219,9 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             {o.tracking_number && <p className="mt-2 text-sm">Tracking <b className="font-mono">{o.tracking_number}</b></p>}
             {o.notes && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">“{o.notes}”</p>}
           </Card>
-          <Card title="Payment">
-            <p className="text-sm"><Badge tone={paid ? 'green' : 'slate'}>{paid ? 'Paid' : o.payment_status}</Badge></p>
-            {o.payment_timestamp && <p className="mt-2 text-xs text-slate-500">{when(o.payment_timestamp)} · {({ shop_cash: 'cash at the shop', shop_mobile_money: 'mobile money at the shop', shop_bank: 'bank, at the shop' } as Record<string, string>)[o.payment_method || ''] || 'mobile money'}</p>}
-            <p className="mt-1 break-all font-mono text-[11px] text-slate-400">{o.reference_id}</p>
-          </Card>
-          {!cancelled && (
-            <Card title="Cancel order">
-              {!showCancel ? <Btn variant="danger" onClick={() => setShowCancel(true)}><XCircle className="h-4 w-4" /> Cancel this order…</Btn> : (
+          {!cancelled && st !== last && (
+            <Card title={showCancel ? 'Cancel order' : undefined}>
+              {!showCancel ? <Btn variant="danger" className="w-full" onClick={() => setShowCancel(true)}><XCircle className="h-4 w-4" /> Cancel this order…</Btn> : (
                 <div className="space-y-3">
                   <Field label="Reason (the customer sees it)"><textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} className={input} /></Field>
                   {paid && <p className="text-xs text-amber-700">This order is paid. Cancelling tells the customer a refund is coming; send it to their mobile money number.</p>}

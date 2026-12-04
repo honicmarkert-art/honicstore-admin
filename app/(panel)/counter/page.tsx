@@ -5,8 +5,9 @@
  * the website sells from. Receipt is optional, after the sale. /counter?order=ID opens an unpaid online order here.
  */
 import { Suspense, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { CheckCircle2, Minus, Package, Plus, Search, Smartphone, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Globe, Minus, Package, Plus, Search, Smartphone, Trash2, X } from 'lucide-react'
 import { Btn, Card, Empty, Notice, PageHeader, input, send, tsh, useAdmin } from '@/components/kit'
 import { CounterTabs } from '@/components/counter-tabs'
 import { ReceiptButton } from '@/components/receipt-button'
@@ -130,7 +131,9 @@ function Counter() {
 
   return (
     <>
-      <PageHeader title="Shop counter" text="Sell to a customer in the shop. The pieces come off the same stock the website sells from." />
+      <PageHeader title="Shop counter" text="Sell to a customer in the shop. The pieces come off the same stock the website sells from.">
+        <Link href="/orders"><Btn><Globe className="h-4 w-4" /> Customer ordered online</Btn></Link>
+      </PageHeader>
       <CounterTabs />
       <div className="grid items-start gap-5 pb-20 lg:grid-cols-[minmax(0,1fr)_380px] lg:pb-0">
         <div className="min-w-0">
