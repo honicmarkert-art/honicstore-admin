@@ -3,6 +3,7 @@ import { saveBuyingPrice } from '@/lib/shop-money'
 import { revalidateShop } from '@/lib/shop'
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
 import { ProductInput } from '@/lib/product-schema'
+import { setStock } from '@/lib/variants'
 import { deleteUnusedPictures, productPictures } from '@/lib/storage-cleanup'
 
 export const dynamic = 'force-dynamic'
@@ -24,7 +25,7 @@ export const GET = withAdmin<P>(async ({ db, params, profile }) => {
 })
 
 /** PATCH /api/products/[id] -> update (partial). */
-export const PATCH = withAdmin<P>(async ({ db, params, request, audit, profile }) => {
+export const PATCH = withAdmin<P>(async ({ db, params, request, audit, profile, user }) => {
   const id = pid(params.id)
   if (!id) return adminError('Product not found', 404)
   const [b, err] = await readBody(request, ProductInput.partial())
@@ -37,8 +38,8 @@ export const PATCH = withAdmin<P>(async ({ db, params, request, audit, profile }
   }
   // a product with options shows the total of its options' stock: never overwrite that from here
   const { count: options } = await db.from('product_variants').select('id', { count: 'exact', head: true }).eq('product_id', id)
-  if (options) delete patch.stock_quantity
-  else if (typeof b!.stock_quantity === 'number') patch.in_stock = b!.stock_quantity > 0
+  delete patch.stock_quantity // saved below, with its history
+  if (!options && typeof b!.stock_quantity === 'number') patch.in_stock = b!.stock_quantity > 0
   if (b!.category_id) patch.category = (await db.from('categories').select('name').eq('id', b!.category_id).maybeSingle()).data?.name || null
   if (b!.slug) { // web address must stay unique
     const { data: taken } = await db.from('products').select('id').eq('slug', b!.slug).neq('id', id).limit(1).maybeSingle()
@@ -48,6 +49,7 @@ export const PATCH = withAdmin<P>(async ({ db, params, request, audit, profile }
   const before = b!.slug ? old?.slug : null
   const { data, error } = await db.from('products').update(patch).eq('id', id).select('id, slug, image, gallery, specification_images, variant_images').maybeSingle()
   if (error || !data) return adminError('Could not save the product', 500)
+  if (!options && typeof b!.stock_quantity === 'number' && await setStock(db, id, null, b!.stock_quantity, user.id)) return adminError('The product is saved, but not its stock. Try again.', 500)
   if (profile.role === 'owner' && b!.cost_price !== undefined) {
     const { data: old } = await db.from('product_costs').select('buying').eq('product_id', id).maybeSingle()
     const same = (old?.buying == null ? null : Number(old.buying)) === (b!.cost_price ?? null) // saving something else keeps an estimate an estimate

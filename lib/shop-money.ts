@@ -10,7 +10,6 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { honicSellerIds } from '@/lib/honic'
-import { monthOf } from '@/lib/reports'
 
 export const EXPENSE_CATEGORIES = {
   stock: 'Stock bought', stock_transport: 'Transport of stock', china_freight: 'China freight & customs', delivery: 'Delivery & bodaboda', packaging: 'Packaging',
@@ -33,6 +32,12 @@ export type MoneyMonth = {
 }
 export type TopProduct = { productId: number; name: string; qty: number; sales: number; cost: number; profit: number; costKnown: boolean }
 
+/** One thing that happened: money is + when it came in and - when it went out. */
+export type LogRow = {
+  at: string; kind: 'sold' | 'bought' | 'expense' | 'other' | 'stock'; what: string; ref: string | null; href: string | null
+  productId: number | null; qty: number | null; money: number; profit: number | null
+}
+
 const TZ_MS = 3 * 3600_000
 const PAGE = 1000
 async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
@@ -54,40 +59,54 @@ const inChunks = async <T>(ids: (string | number)[], size: number, f: (part: (st
   return out
 }
 
-export async function shopMoney(db: SupabaseClient, months = 12) {
+/** The last n months, or exactly these periods: all months (2026-12) or all days (2026-12-05). Also a log of everything it counted. */
+export async function shopMoney(db: SupabaseClient, periods: number | string[] = 12) {
   const now = new Date(Date.now() + TZ_MS)
-  const keys = Array.from({ length: months }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1 - i), 1)).toISOString().slice(0, 7))
-  const since = new Date(Date.UTC(Number(keys[0].slice(0, 4)), Number(keys[0].slice(5, 7)) - 1, 1) - TZ_MS).toISOString()
+  const keys = typeof periods !== 'number' ? periods : Array.from({ length: periods }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (periods - 1 - i), 1)).toISOString().slice(0, 7))
+  const since = new Date(Date.UTC(Number(keys[0].slice(0, 4)), Number(keys[0].slice(5, 7)) - 1, Number(keys[0].slice(8, 10)) || 1) - TZ_MS).toISOString()
+  const tz = (iso: string) => new Date(new Date(iso).getTime() + TZ_MS).toISOString()
+  const periodOf = (iso: string) => tz(iso).slice(0, keys[0].length)
   const blank = (month: string): MoneyMonth => ({ month, cashIn: 0, cashOut: 0, netCash: 0, counterCash: 0, counterMobile: 0, counterBank: 0, counterSales: 0, orders: 0, ownSales: 0, sellerSales: 0, delivery: 0, commission: 0, freightCollected: 0, refundDue: 0, cogs: 0, refunds: 0, payouts: 0, expenses: 0, stockBought: 0, runningExpenses: 0, grossProfit: 0, netProfit: 0 })
   const rows = new Map(keys.map((k) => [k, blank(k)]))
   const add = (k: string | null, f: keyof Omit<MoneyMonth, 'month'>, n: number) => { const r = k && rows.get(k); if (r) r[f] += n }
+  const log: LogRow[] = []
+  const note = (k: string | null, r: Partial<LogRow> & Pick<LogRow, 'at' | 'kind' | 'what' | 'money'>) => { if (k && rows.has(k) && (r.money || r.qty)) log.push({ ref: null, href: null, productId: null, qty: null, profit: null, ...r }) }
 
-  type Order = { id: string; status: string; refund_status: string | null; total_amount: number; payment_timestamp: string | null; created_at: string }
-  type CounterSale = { id: string; total: number; paid_via: 'cash' | 'mobile_money' | 'bank' | 'phone'; created_at: string; order_id: string | null; orders: { status: string; refund_status: string | null } | null; shop_sale_items: { product_id: number | null; variant_id: number | null; product_name: string; quantity: number; price: number; unit_cost: number | null }[] }
+  type Order = { id: string; order_number: string; status: string; refund_status: string | null; total_amount: number; payment_timestamp: string | null; created_at: string }
+  type CounterSale = { id: string; sale_no: number; total: number; paid_via: 'cash' | 'mobile_money' | 'bank' | 'phone'; created_at: string; order_id: string | null; orders: { status: string; refund_status: string | null } | null; shop_sale_items: { product_id: number | null; variant_id: number | null; product_name: string; quantity: number; price: number; unit_cost: number | null }[] }
   const [orders, refunds, freight, payouts, expenses, counter] = await Promise.all([
-    all<Order>((a, b) => db.from('orders').select('id, status, refund_status, total_amount, payment_timestamp, created_at').in('payment_status', ['paid', 'success']).gte('created_at', new Date(new Date(since).getTime() - 30 * 864e5).toISOString()).order('id').range(a, b)),
-    all<{ refund_amount: number | null; total_amount: number; refunded_at: string }>((a, b) => db.from('orders').select('refund_amount, total_amount, refunded_at').eq('refund_status', 'paid').gte('refunded_at', since).order('id').range(a, b)),
-    all<{ import_freight_quote_tzs: number | null; import_freight_updated_at: string }>((a, b) => db.from('orders').select('import_freight_quote_tzs, import_freight_updated_at').eq('import_freight_status', 'paid').gte('import_freight_updated_at', since).order('id').range(a, b)),
+    all<Order>((a, b) => db.from('orders').select('id, order_number, status, refund_status, total_amount, payment_timestamp, created_at').in('payment_status', ['paid', 'success']).gte('created_at', new Date(new Date(since).getTime() - 30 * 864e5).toISOString()).order('id').range(a, b)),
+    all<{ id: string; order_number: string; refund_amount: number | null; total_amount: number; refunded_at: string }>((a, b) => db.from('orders').select('id, order_number, refund_amount, total_amount, refunded_at').eq('refund_status', 'paid').gte('refunded_at', since).order('id').range(a, b)),
+    all<{ id: string; order_number: string; import_freight_quote_tzs: number | null; import_freight_updated_at: string }>((a, b) => db.from('orders').select('id, order_number, import_freight_quote_tzs, import_freight_updated_at').eq('import_freight_status', 'paid').gte('import_freight_updated_at', since).order('id').range(a, b)),
     all<{ amount: number; paid_at: string }>((a, b) => db.from('supplier_payouts').select('amount, paid_at').gte('paid_at', since).order('id').range(a, b)),
-    all<{ amount: number; spent_on: string; category: ExpenseCategory }>((a, b) => db.from('shop_expenses').select('amount, spent_on, category').is('voided_at', null).gte('spent_on', since.slice(0, 10)).order('id').range(a, b)),
-    all<CounterSale>((a, b) => db.from('shop_sales').select('id, total, paid_via, created_at, order_id, orders(status, refund_status), shop_sale_items(product_id, variant_id, product_name, quantity, price, unit_cost)').is('voided_at', null).gte('created_at', since).order('sale_no').range(a, b)),
+    all<{ amount: number; spent_on: string; created_at: string; category: ExpenseCategory; supplier: string | null; note: string | null; product_id: number | null; quantity: number | null }>((a, b) => db.from('shop_expenses').select('amount, spent_on, created_at, category, supplier, note, product_id, quantity').is('voided_at', null).gte('spent_on', since.slice(0, 10)).order('id').range(a, b)),
+    all<CounterSale>((a, b) => db.from('shop_sales').select('id, sale_no, total, paid_via, created_at, order_id, orders(status, refund_status), shop_sale_items(product_id, variant_id, product_name, quantity, price, unit_cost)').is('voided_at', null).gte('created_at', since).order('sale_no').range(a, b)),
   ])
   const paidMonth = new Map<string, string | null>()
   const atDesk = new Set(counter.map((s) => s.order_id)) // online orders paid at the shop: counted with the shop sales
   const online = orders.filter((o) => !atDesk.has(o.id))
   const sold = online.filter((o) => o.status !== 'cancelled')
+  const source = new Map<string, { at: string; ref: string; href: string }>() // the order or shop sale of each line
   for (const o of online) {
-    const k = monthOf(o.payment_timestamp || o.created_at)
+    const from = { at: o.payment_timestamp || o.created_at, ref: o.order_number, href: `/orders/${o.id}` }
+    source.set(o.id, from)
+    const k = periodOf(o.payment_timestamp || o.created_at)
     add(k, 'cashIn', Number(o.total_amount) || 0)
-    if (o.status === 'cancelled') { if (o.refund_status !== 'paid') add(k, 'refundDue', Number(o.total_amount) || 0); continue }
+    if (o.status === 'cancelled') { note(k, { ...from, kind: 'other', what: 'Paid by the customer, then cancelled', money: Number(o.total_amount) || 0 }); if (o.refund_status !== 'paid') add(k, 'refundDue', Number(o.total_amount) || 0); continue }
     paidMonth.set(o.id, k); add(k, 'orders', 1)
   }
-  for (const r of refunds) { const k = monthOf(r.refunded_at); const n = Number(r.refund_amount ?? r.total_amount) || 0; add(k, 'refunds', n); add(k, 'cashOut', n); add(k, 'delivery', Math.max(0, (Number(r.total_amount) || 0) - n)) } // part of a cancelled order that was kept
-  for (const f of freight) { const k = monthOf(f.import_freight_updated_at); const n = Number(f.import_freight_quote_tzs) || 0; add(k, 'freightCollected', n); add(k, 'cashIn', n) }
-  for (const p of payouts) { const k = monthOf(p.paid_at); const n = Number(p.amount) || 0; add(k, 'payouts', n); add(k, 'cashOut', n) }
+  for (const r of refunds) { const k = periodOf(r.refunded_at); const n = Number(r.refund_amount ?? r.total_amount) || 0; note(k, { at: r.refunded_at, kind: 'other', what: 'Refund sent', ref: r.order_number, href: `/orders/${r.id}`, money: -n }); add(k, 'refunds', n); add(k, 'cashOut', n); add(k, 'delivery', Math.max(0, (Number(r.total_amount) || 0) - n)) } // part of a cancelled order that was kept
+  for (const f of freight) { const k = periodOf(f.import_freight_updated_at); const n = Number(f.import_freight_quote_tzs) || 0; note(k, { at: f.import_freight_updated_at, kind: 'other', what: 'China shipping paid by the customer', ref: f.order_number, href: `/orders/${f.id}`, money: n }); add(k, 'freightCollected', n); add(k, 'cashIn', n) }
+  for (const p of payouts) { const k = periodOf(p.paid_at); const n = Number(p.amount) || 0; note(k, { at: p.paid_at, kind: 'other', what: 'Paid to a seller', money: -n }); add(k, 'payouts', n); add(k, 'cashOut', n) }
   const byCategory: Record<string, number> = {}
+  const bought = new Map((await inChunks<{ id: number; name: string }>([...new Set(expenses.flatMap((e) => e.product_id || []))], 300, async (part) => must(await db.from('products').select('id, name').in('id', part)))).map((p) => [Number(p.id), p.name]))
   for (const e of expenses) {
-    const k = String(e.spent_on).slice(0, 7); const n = Number(e.amount) || 0
+    const day = String(e.spent_on).slice(0, 10); const k = day.slice(0, keys[0].length); const n = Number(e.amount) || 0
+    note(k, {
+      at: tz(e.created_at).slice(0, 10) === day ? e.created_at : `${day}T09:00:00.000Z`, // written down on another day: its time is not known
+      kind: e.category === 'stock' ? 'bought' : 'expense', what: bought.get(Number(e.product_id)) || [EXPENSE_CATEGORIES[e.category] || e.category, e.note].filter(Boolean).join(': '),
+      ref: e.supplier, productId: e.product_id, qty: e.quantity, money: -n,
+    })
     add(k, 'expenses', n); add(k, 'cashOut', n)
     add(k, e.category === 'stock' || e.category === 'stock_transport' ? 'stockBought' : 'runningExpenses', n)
     if (rows.has(k)) byCategory[e.category] = (byCategory[e.category] || 0) + n
@@ -101,10 +120,13 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
   for (const i of items) i.unit_cost = soldCost.get(i.id!) ?? null
   // shop counter sales: same lines, same profit
   for (const s of counter) {
-    const k = monthOf(s.created_at); const n = Number(s.total) || 0
+    const k = periodOf(s.created_at); const n = Number(s.total) || 0
+    if (!rows.has(k)) continue // after the last period asked for
+    const from = { at: s.created_at, ref: `S-${s.sale_no}`, href: `/counter/sales?day=${tz(s.created_at).slice(0, 10)}` }
+    source.set(s.id, from)
     add(k, 'cashIn', n)
     add(k, s.paid_via === 'cash' ? 'counterCash' : s.paid_via === 'bank' ? 'counterBank' : 'counterMobile', n)
-    if (s.orders?.status === 'cancelled') { if (s.orders.refund_status !== 'paid') add(k, 'refundDue', n); continue }
+    if (s.orders?.status === 'cancelled') { note(k, { ...from, kind: 'other', what: 'Paid by the customer, then cancelled', money: n }); if (s.orders.refund_status !== 'paid') add(k, 'refundDue', n); continue }
     paidMonth.set(s.id, k); add(k, 'counterSales', 1)
     if (s.order_id) paidMonth.set(s.order_id, k)
     for (const i of s.shop_sale_items) items.push({ ...i, order_id: s.id, total_price: i.quantity * Number(i.price) })
@@ -132,12 +154,15 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
     const k = paidMonth.get(it.order_id) || null
     const line = Number(it.total_price ?? (Number(it.price) || 0) * (Number(it.quantity) || 0)) || 0
     itemsTotal.set(it.order_id, (itemsTotal.get(it.order_id) || 0) + line)
-    if (!isOwn(it.product_id)) { add(k, 'sellerSales', line); continue }
+    const sale = { ...source.get(it.order_id)!, kind: 'sold' as const, productId: it.product_id, qty: Number(it.quantity) || 0, money: line }
+    const name = it.product_name || prod.get(it.product_id || 0)?.name || 'Product'
+    if (!isOwn(it.product_id)) { add(k, 'sellerSales', line); note(k, { ...sale, what: `${name} (another seller)` }); continue }
     add(k, 'ownSales', line)
     const unit = it.unit_cost != null ? Number(it.unit_cost) : costs.get(it.product_id || 0)?.total ?? null // not known when sold: today's cost
     const cost = unit != null ? unit * (Number(it.quantity) || 0) : 0
     if (unit == null) linesWithoutCost++
     add(k, 'cogs', cost)
+    note(k, { ...sale, what: name, profit: unit == null ? null : line - cost })
     if (it.product_id) {
       const t = top.get(it.product_id) || { productId: it.product_id, name: prod.get(it.product_id)?.name || it.product_name || `#${it.product_id}`, qty: 0, sales: 0, cost: 0, profit: 0, costKnown: true }
       t.qty += Number(it.quantity) || 0; t.sales += line; t.cost += cost; t.profit = t.sales - t.cost; if (unit == null) t.costKnown = false
@@ -150,6 +175,7 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
     const k = paidMonth.get(o.id) || null
     const extra = (Number(o.total) || 0) - (itemsTotal.get(o.id) || 0)
     add(k, 'delivery', extra)
+    if (Math.abs(extra) >= 1 && source.has(o.id)) note(k, { ...source.get(o.id)!, kind: 'sold', what: extra > 0 ? 'Delivery and other charges' : 'Discount', money: extra, profit: extra })
   }
 
   const r0 = (n: number) => Math.round(n)
@@ -168,7 +194,7 @@ export async function shopMoney(db: SupabaseClient, months = 12) {
     expensesByCategory: Object.entries(byCategory).map(([category, amount]) => ({ category, label: EXPENSE_CATEGORIES[category as ExpenseCategory] || category, amount: r0(amount) })).sort((a, b) => b.amount - a.amount),
     /** every own product sold, best profit first */
     products: [...top.values()].sort((a, b) => b.profit - a.profit).map((t) => ({ ...t, sales: r0(t.sales), cost: r0(t.cost), profit: r0(t.profit) })),
-    linesWithoutCost,
+    linesWithoutCost, log,
   }
 }
 

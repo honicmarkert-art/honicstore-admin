@@ -18,8 +18,8 @@ export const GET = withAdmin(async ({ db, request }) => {
       )
       return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="honic-shop-money-${new Date().toISOString().slice(0, 10)}.csv"`, 'Cache-Control': 'no-store' } })
     }
-    const { products, ...rest } = d
-    return adminJson({ ...rest, topProducts: products.filter((p) => p.profit > 0).slice(0, 10), losingProducts: products.filter((p) => p.costKnown && p.profit < 0).reverse().slice(0, 10) })
+    const { products, months: rows, totals, expensesByCategory, linesWithoutCost } = d
+    return adminJson({ months: rows, totals, expensesByCategory, linesWithoutCost, topProducts: products.filter((p) => p.profit > 0).slice(0, 10), losingProducts: products.filter((p) => p.costKnown && p.profit < 0).reverse().slice(0, 10) })
   } catch (e) {
     return adminError(e instanceof Error ? e.message : 'Could not load shop money', 500)
   }

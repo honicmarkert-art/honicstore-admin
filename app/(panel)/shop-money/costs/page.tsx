@@ -88,7 +88,8 @@ export default function CostsPage() {
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         {p.image ? <img src={p.image} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded-lg bg-slate-50 object-contain" /> : <span className="h-10 w-10 shrink-0 rounded-lg bg-slate-100" />}
                         <span className="min-w-0 text-sm"><Link href={`/products/${p.id}`} className="line-clamp-2 font-medium hover:text-orange-600">{p.name}</Link>
-                          {p.china && <Badge>From China</Badge>}</span>
+                          {p.china && <Badge>From China</Badge>}
+                          <span className="mt-0.5 flex gap-3 text-xs font-semibold text-slate-500">{!p.china && <Link href={`/shop-money/expenses?buy=${p.id}`} className="hover:text-orange-600">Add stock</Link>}<Link href={`/reports?product=${p.id}`} className="hover:text-orange-600">History</Link></span></span>
                       </span>
                       {cell('Buying price', <BuyingPrice p={p} onSave={(n) => save(p, n)} />)}
                       {cell('Total cost', cost == null ? '—' : tsh(cost))}

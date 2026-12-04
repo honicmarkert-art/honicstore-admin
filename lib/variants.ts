@@ -22,6 +22,14 @@ export const VariantInput = VariantFields.refine(wasHigher, WAS)
 /** partial update (the route also checks a new was-price against the stored price) */
 export const VariantPatch = VariantFields.partial().refine(wasHigher, WAS)
 
+/** Set the stock of a product or option to a number typed by an admin; the stock history says so. Returns the error, if any. */
+export async function setStock(db: SupabaseClient, product: number, variant: number | null, qty: number, by: string) {
+  const { data, error } = variant ? await db.from('product_variants').select('stock_quantity').eq('id', variant).eq('product_id', product).maybeSingle() : await db.from('products').select('stock_quantity').eq('id', product).maybeSingle()
+  if (error || !data) return error || new Error('not found')
+  const change = qty - (Number(data.stock_quantity) || 0)
+  return change ? (await db.rpc('shop_stock_change', { p_product: product, p_variant: variant, p_change: change, p_reason: 'adjustment', p_ref: null, p_note: 'Typed in the product page', p_cost: null, p_by: by })).error : null
+}
+
 /** The shop shows a product with options using the total of their stock: keep the product row in step. */
 export async function syncProductStock(db: SupabaseClient, productId: number) {
   const { data } = await db.from('product_variants').select('stock_quantity').eq('product_id', productId)

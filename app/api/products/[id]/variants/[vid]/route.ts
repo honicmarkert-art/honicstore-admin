@@ -1,5 +1,5 @@
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
-import { VariantPatch, refreshProductPages, syncProductStock } from '@/lib/variants'
+import { VariantPatch, refreshProductPages, setStock, syncProductStock } from '@/lib/variants'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -8,7 +8,7 @@ type P = { id: string; vid: string }
 const num = (s: string) => (/^\d+$/.test(s) ? Number(s) : null)
 
 /** PATCH /api/products/[id]/variants/[vid] -> change an option (partial). */
-export const PATCH = withAdmin<P>(async ({ db, params, request, audit }) => {
+export const PATCH = withAdmin<P>(async ({ db, params, request, audit, user }) => {
   const id = num(params.id), vid = num(params.vid)
   if (!id || !vid) return adminError('Option not found', 404)
   const [b, err] = await readBody(request, VariantPatch)
@@ -20,6 +20,7 @@ export const PATCH = withAdmin<P>(async ({ db, params, request, audit }) => {
     if (was != null && Number(was) <= price) return adminError('The "was" price must be higher than the price.')
   }
   const patch: Record<string, unknown> = { ...b!, updated_at: new Date().toISOString() }
+  delete patch.stock_quantity // saved below, with its history
   if (typeof b!.stock_quantity === 'number') patch.in_stock = b!.stock_quantity > 0
   if (b!.image === '') patch.image = null
   if (b!.sku === '') patch.sku = null
@@ -30,6 +31,7 @@ export const PATCH = withAdmin<P>(async ({ db, params, request, audit }) => {
   const { data, error } = await db.from('product_variants').update(patch).eq('id', vid).eq('product_id', id).select('id').maybeSingle()
   if (error) return adminError('Could not save the option', 500)
   if (!data) return adminError('Option not found', 404)
+  if (typeof b!.stock_quantity === 'number' && await setStock(db, id, vid, b!.stock_quantity, user.id)) return adminError('The option is saved, but not its stock. Try again.', 500)
   await syncProductStock(db, id)
   await audit('VARIANT_UPDATED', { resourceType: 'product', resourceId: id, variant: vid, fields: Object.keys(b!) })
   await refreshProductPages(db, id)

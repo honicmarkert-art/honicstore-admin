@@ -2,10 +2,12 @@
 
 /**
  * Shop expenses (staff and owners): record what the shop spends, with a receipt photo. "Stock bought"
- * linked to a product also adds the pieces to its stock. Owners can cancel an entry (kept, crossed out).
+ * linked to a product also adds the pieces to its stock and averages its buying price
+ * (/shop-money/expenses?buy=ID opens it for that product). Owners can cancel an entry (kept, crossed out).
  */
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { ImagePlus, Loader2, Plus, Receipt, Search, X } from 'lucide-react'
 import { Badge, Btn, Card, Empty, Field, Notice, PageHeader, input, send, tsh, uploadImage, useAdmin } from '@/components/kit'
 import { useIsOwner } from '@/components/role'
@@ -27,11 +29,19 @@ const thisMonth = () => today().slice(0, 7)
 
 export default function ExpensesPage() {
   const owner = useIsOwner()
+  const buy = useSearchParams().get('buy') // a product's id, or 'new'
   const [month, setMonth] = useState(thisMonth())
   const { data, error, reload } = useAdmin<{ expenses: Expense[] }>(`/api/shop-money/expenses?month=${month}`)
-  const blank = { spent_on: today(), category: 'other', amount: '', paid_via: 'mobile_money', supplier: '', note: '', receipt_url: '', quantity: '' }
+  const blank = { spent_on: today(), category: buy ? 'stock' : 'other', amount: '', paid_via: 'mobile_money', supplier: '', note: '', receipt_url: '', quantity: '' }
   const [f, setF] = useState(blank)
+  const [id, setId] = useState(() => crypto.randomUUID())
   const [product, setProduct] = useState<Pick | null>(null)
+  const { data: asked } = useAdmin<{ product: Pick }>(buy && /^\d+$/.test(buy) ? `/api/products/${buy}` : null)
+  const [opened, setOpened] = useState(false)
+  if (asked && !opened) { setOpened(true); setProduct(asked.product) }
+  const [option, setOption] = useState('')
+  const { data: opts } = useAdmin<{ variants: { id: number; variant_name: string; stock_quantity: number }[] }>(product ? `/api/products/${product.id}/variants` : null)
+  const options = (product && opts?.variants) || []
   const [q, setQ] = useState('')
   const [results, setResults] = useState<Pick[]>([])
   const [busy, setBusy] = useState<string | null>(null)
@@ -44,7 +54,7 @@ export default function ExpensesPage() {
     const term = q.trim()
     if (term.length < 2) return
     const t = setTimeout(async () => {
-      const d = await fetch(`/api/products?q=${encodeURIComponent(term)}`, { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).catch(() => ({}))
+      const d = await fetch(`/api/products?owner=honic&q=${encodeURIComponent(term)}`, { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).catch(() => ({}))
       setResults(((d.products || []) as Pick[]).slice(0, 8))
     }, 300)
     return () => clearTimeout(t)
@@ -57,13 +67,15 @@ export default function ExpensesPage() {
     e.preventDefault(); setMsg(null)
     if (!(amount > 0)) { setMsg({ tone: 'error', text: 'Enter the amount.' }); return }
     if (f.category === 'stock' && product && !(qty > 0)) { setMsg({ tone: 'error', text: 'Enter how many pieces were bought.' }); return }
+    if (f.category === 'stock' && options.length && !option) { setMsg({ tone: 'error', text: 'Choose the option that was bought.' }); return }
     setBusy('save')
     try {
       const d = await send<{ stockAfter?: number | null; warning?: string }>('/api/shop-money/expenses', 'POST', {
-        spent_on: f.spent_on, category: f.category, amount, paid_via: f.paid_via || null, supplier: f.supplier || null, note: f.note || null,
-        receipt_url: f.receipt_url || null, ...(f.category === 'stock' && product ? { product_id: product.id, quantity: qty } : {}),
+        id, spent_on: f.spent_on, category: f.category, amount, paid_via: f.paid_via || null, supplier: f.supplier || null, note: f.note || null,
+        receipt_url: f.receipt_url || null, ...(f.category === 'stock' && product ? { product_id: product.id, variant_id: option ? Number(option) : null, quantity: qty } : {}),
       })
       setMsg(d.warning ? { tone: 'info', text: d.warning } : { tone: 'ok', text: d.stockAfter != null ? `Saved. ${product?.name} now has ${d.stockAfter} in stock.` : 'Saved.' })
+      setId(crypto.randomUUID()); setOption('')
       setF({ ...blank, spent_on: f.spent_on, paid_via: f.paid_via }); setProduct(null); setQ('')
       reload()
     } catch (err) { setMsg({ tone: 'error', text: err instanceof Error ? err.message : 'Could not save' }) } finally { setBusy(null) }
@@ -94,11 +106,11 @@ export default function ExpensesPage() {
             {owner && <p className="text-xs text-slate-500">Transport of stock to the shop? Add it in <Link href="/shop-money/costs" className="font-semibold text-orange-600 hover:underline">Product costs</Link>, so it counts in each product&apos;s cost.</p>}
             {f.category === 'stock' && (
               <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
-                <p className="mb-2 text-xs text-slate-600">Optional: pick the product to add the pieces to its stock.</p>
+                <p className="mb-2 text-xs text-slate-600">Pick the product: the pieces are added to its stock, and its buying price becomes the average of the old and new pieces.</p>
                 {product ? (
                   <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate text-sm font-semibold">{product.name}</span>
-                    <button type="button" onClick={() => setProduct(null)} aria-label="Remove product" className="rounded-lg p-1 hover:bg-white"><X className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => { setProduct(null); setOption('') }} aria-label="Remove product" className="rounded-lg p-1 hover:bg-white"><X className="h-4 w-4" /></button>
                   </div>
                 ) : (
                   <>
@@ -109,6 +121,9 @@ export default function ExpensesPage() {
                       </ul>
                     )}
                   </>
+                )}
+                {!!options.length && (
+                  <Field label="Option" className="mt-2"><select value={option} onChange={(e) => setOption(e.target.value)} className={input}><option value="">Choose…</option>{options.map((o) => <option key={o.id} value={o.id}>{o.variant_name} ({o.stock_quantity} in stock)</option>)}</select></Field>
                 )}
                 {product && (
                   <Field label="Pieces bought" className="mt-2" hint={qty > 0 && amount > 0 ? `${tsh(amount / qty)} per piece` : undefined}>

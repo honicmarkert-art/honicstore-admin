@@ -42,7 +42,9 @@ export default function StockPage() {
   const { data, error, loading, reload } = useAdmin<Res>('/api/shop-money/stock')
   return (
     <>
-      <PageHeader title="Stock" text="DIY components on your shelf. Items ordered from China are not counted." />
+      <PageHeader title="Stock" text="DIY components on your shelf. Items ordered from China are not counted.">
+        <Link href="/shop-money/expenses?buy=new"><Btn variant="primary"><Plus className="h-4 w-4" /> Add stock</Btn></Link>
+      </PageHeader>
       <CounterTabs />
       {error && <Notice tone="error">{error}</Notice>}
       {loading && !data ? <div className="h-96 animate-pulse rounded-2xl bg-white" /> : !data ? null : (
@@ -62,6 +64,7 @@ export default function StockPage() {
                   <li key={p.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
                     <Link href={`/products/${p.id}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:text-orange-600">{p.name}</Link>
                     <Badge tone={p.stock <= 2 ? 'red' : 'orange'}>{p.stock} left</Badge>
+                    <Link href={`/shop-money/expenses?buy=${p.id}`} className="text-xs font-semibold text-orange-600 hover:underline">Add stock</Link>
                     {p.options ? <Link href={`/products/${p.id}`} className="text-xs font-semibold text-orange-600 hover:underline">Change it in its options</Link> : <Adjust id={p.id} onDone={reload} />}
                   </li>
                 ))}
@@ -78,7 +81,7 @@ export default function StockPage() {
                     {data.movements.map((m) => (
                       <tr key={m.id}>
                         <td className="whitespace-nowrap px-5 py-2 text-slate-500">{when(m.created_at)}</td>
-                        <td className="max-w-[16rem] truncate px-3 py-2"><Link href={`/products/${m.product_id}`} className="hover:text-orange-600">{m.name}</Link>{m.note && <span className="block truncate text-xs text-slate-400">{m.note}</span>}</td>
+                        <td className="max-w-[16rem] truncate px-3 py-2"><Link href={`/reports?product=${m.product_id}`} className="hover:text-orange-600">{m.name}</Link>{m.note && <span className="block truncate text-xs text-slate-400">{m.note}</span>}</td>
                         <td className="px-3 py-2"><Badge tone={(REASON[m.reason] || REASON.change).tone}>{(REASON[m.reason] || REASON.change).label}</Badge></td>
                         <td className={`px-3 py-2 text-right font-semibold tabular-nums ${m.change > 0 ? 'text-emerald-700' : 'text-red-600'}`}>{m.change > 0 ? `+${m.change}` : m.change}</td>
                         <td className="px-5 py-2 text-right tabular-nums">{m.stock_after ?? '—'}</td>

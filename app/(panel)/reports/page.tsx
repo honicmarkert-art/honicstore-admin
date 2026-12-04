@@ -1,8 +1,10 @@
 "use client"
 
 import { useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Download } from 'lucide-react'
-import { Btn, Card, Field, Notice, PageHeader, Stat, Table, td, tsh, input, useAdmin } from '@/components/kit'
+import { ActivityReport } from '@/components/activity-report'
+import { Btn, Card, Field, Notice, PageHeader, Stat, Table, Tabs, td, tsh, input, useAdmin } from '@/components/kit'
 
 type Month = { month: string; sales: number; orders: number; refunds: number; net: number; commission: number; payouts: number; invoiced: number; received: number }
 
@@ -14,6 +16,18 @@ const EXPORTS = [
 ] as const
 
 export default function ReportsPage() {
+  const product = useSearchParams().get('product')
+  const [tab, setTab] = useState<'log' | 'months'>('log')
+  return (
+    <>
+      <PageHeader title="Reports" text="What you bought, sold and spent, in Tanzania time. Owners only; every download is logged." />
+      <div className="mb-5"><Tabs value={tab} onChange={setTab} items={[{ id: 'log', label: 'Buying and selling' }, { id: 'months', label: 'Monthly totals' }]} /></div>
+      {tab === 'log' ? <ActivityReport key={product} product={product} /> : <MonthlyTotals />}
+    </>
+  )
+}
+
+function MonthlyTotals() {
   const [months, setMonths] = useState(12)
   const { data, error, loading } = useAdmin<{ months: Month[] }>(`/api/reports?months=${months}`)
   const [from, setFrom] = useState('')
@@ -25,12 +39,12 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Money reports" text="Monthly totals in Tanzania time, and downloads for Excel or your accountant. Owners only; every download is logged.">
+      <div className="mb-4 flex flex-wrap gap-2">
         <select aria-label="Period" className={`${input} w-auto py-2`} value={months} onChange={(e) => setMonths(Number(e.target.value))}>
           <option value={6}>Last 6 months</option><option value={12}>Last 12 months</option><option value={24}>Last 24 months</option>
         </select>
         <a href={`/api/export?type=monthly&months=${months}`}><Btn><Download className="h-4 w-4" /> Download</Btn></a>
-      </PageHeader>
+      </div>
       {error && <div className="mb-4"><Notice tone="error">{error}</Notice></div>}
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">

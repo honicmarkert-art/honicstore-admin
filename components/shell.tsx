@@ -45,7 +45,7 @@ const NAV: { group: string; items: { href: string; label: string; icon: React.El
     { href: '/inbox', label: 'WhatsApp inbox', icon: MessageSquare },
     { href: '/offers', label: 'Price offers', icon: HandCoins },
     { href: '/coupons', label: 'Coupons', icon: TicketPercent },
-    { href: '/reports', label: 'Money reports', icon: BarChart3 },
+    { href: '/reports', label: 'Reports', icon: BarChart3 },
   ] },
   { group: 'Catalogue', items: [
     { href: '/products', label: 'Products', icon: Boxes },

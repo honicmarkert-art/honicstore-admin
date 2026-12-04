@@ -1,11 +1,14 @@
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
 import { z } from '@/lib/zod'
 import { EXPENSE_CATEGORIES, PAID_VIA } from '@/lib/shop-money'
+import { honicSellerIds } from '@/lib/honic'
+import { refreshProductPages } from '@/lib/variants'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const Expense = z.object({
+  id: z.string().uuid(), // made by the page: sending the same expense again never saves it twice
   spent_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the date'),
   // transport of stock is saved with its products, from Product costs
   category: z.enum(Object.keys(EXPENSE_CATEGORIES).filter((k) => k !== 'stock_transport') as [string, ...string[]]),
@@ -42,15 +45,23 @@ export const POST = withAdmin(async ({ db, request, user, audit }) => {
   if (err) return err
   if (b!.category === 'stock' && b!.product_id && !b!.quantity) return adminError('Enter how many pieces were bought.')
   if (b!.spent_on > new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10)) return adminError('The date cannot be in the future.')
-  const { data, error } = await db.from('shop_expenses').insert({ ...b!, created_by: user.id }).select('id').single()
-  if (error || !data) return adminError('Could not save the expense', 500)
   let stockAfter: number | null = null
   if (b!.category === 'stock' && b!.product_id && b!.quantity) {
-    const unitCost = Math.round((b!.amount / b!.quantity) * 100) / 100
-    const r = await db.rpc('shop_stock_change', { p_product: b!.product_id, p_variant: b!.variant_id || null, p_change: b!.quantity, p_reason: 'purchase', p_ref: `EXP-${String(data.id).slice(0, 8)}`, p_note: b!.supplier || b!.note || null, p_cost: unitCost, p_by: user.id })
-    if (r.error) return adminJson({ id: data.id, warning: 'Expense saved, but the stock could not be updated. Update it in the product.' })
+    const { data: p } = await db.from('products').select('supplier_id').eq('id', b!.product_id).maybeSingle()
+    if (!p) return adminError('Product not found', 404)
+    if (p.supplier_id && !honicSellerIds().includes(p.supplier_id)) return adminError('This product belongs to another seller.')
+    // the payment, the pieces and the average buying price: all saved or nothing
+    const r = await db.rpc('shop_stock_buy', {
+      p_id: b!.id, p_spent_on: b!.spent_on, p_amount: b!.amount, p_paid_via: b!.paid_via || null, p_supplier: b!.supplier || null, p_note: b!.note || null, p_receipt: b!.receipt_url || null,
+      p_product: b!.product_id, p_variant: b!.variant_id || null, p_quantity: b!.quantity, p_by: user.id,
+    })
+    if (r.error) return r.error.message.startsWith('Choose') ? adminError(r.error.message) : adminError('Could not add the stock. Nothing was saved; try again.', 500)
     stockAfter = r.data as number
+    await refreshProductPages(db, b!.product_id)
+  } else {
+    const { error } = await db.from('shop_expenses').insert({ ...b!, product_id: null, variant_id: null, quantity: null, created_by: user.id })
+    if (error && error.code !== '23505') return adminError('Could not save the expense', 500) // 23505: already saved
   }
-  await audit('SHOP_EXPENSE_ADDED', { resourceType: 'shop_expense', resourceId: data.id, category: b!.category, amount: b!.amount })
-  return adminJson({ id: data.id, stockAfter })
+  await audit('SHOP_EXPENSE_ADDED', { resourceType: 'shop_expense', resourceId: b!.id, category: b!.category, amount: b!.amount })
+  return adminJson({ id: b!.id, stockAfter })
 })
