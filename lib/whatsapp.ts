@@ -25,6 +25,7 @@ export const WA_TEMPLATES = {
   order_expired: 'honic_order_expired',
   offer_reply: 'honic_offer_price',
   import_shipping_price: 'honic_import_shipping_price',
+  counter_receipt: 'honic_counter_receipt', // receipt of a sale in the shop, to the number the customer gives
 } as const
 export type UtilityKind = keyof typeof WA_TEMPLATES
 
