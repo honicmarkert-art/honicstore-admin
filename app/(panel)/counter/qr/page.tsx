@@ -1,6 +1,6 @@
 "use client"
 
-/** QR poster for the shop: customers scan it to order on their phone (/store on the website). Print it A4. */
+/** QR poster for the DIY components counter: customers scan it to order on their phone (/store on the website). Print it A4. */
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { Printer } from 'lucide-react'
@@ -30,13 +30,13 @@ export default function QrPosterPage() {
       <CounterTabs />
       <div id="poster" className="mx-auto flex max-w-[560px] flex-col items-center rounded-3xl border border-slate-200 bg-white px-8 py-10 text-center text-slate-900 shadow-sm">
         <p className="text-sm font-bold uppercase tracking-[0.2em] text-orange-600">Honic Company Store</p>
-        <h1 className="mt-3 text-4xl font-black leading-tight tracking-tight">Agiza kwa simu yako</h1>
-        <p className="mt-1 text-2xl font-bold text-slate-600">Order with your phone</p>
+        <h1 className="mt-3 text-4xl font-black leading-tight tracking-tight">Vifaa vya DIY: agiza kwa simu</h1>
+        <p className="mt-1 text-2xl font-bold text-slate-600">DIY components: order with your phone</p>
         <div className="mt-6 w-full max-w-[320px] rounded-2xl border-4 border-slate-900 p-3" aria-label={`QR code for ${URL_}`}
           dangerouslySetInnerHTML={{ __html: svg }} />
         <ol className="mt-6 space-y-2 text-left text-lg">
           <li><b>1.</b> Scan · Skani msimbo huu</li>
-          <li><b>2.</b> Pick your items · Chagua bidhaa</li>
+          <li><b>2.</b> Pick your components, or snap your parts list · Chagua vifaa, au piga picha orodha yako</li>
           <li><b>3.</b> Send to the counter · Tuma kaunta</li>
           <li><b>4.</b> Pay by phone or at the counter · Lipa kwa simu au kaunta</li>
         </ol>
