@@ -11,13 +11,15 @@ import { CheckCircle2, Globe, Minus, Package, Plus, Search, Smartphone, Trash2, 
 import { Btn, Card, Empty, Notice, PageHeader, input, send, tsh, useAdmin } from '@/components/kit'
 import { CounterTabs } from '@/components/counter-tabs'
 import { ReceiptButton } from '@/components/receipt-button'
+import { StoreQueue } from '@/components/store-queue'
+import { AskedFor } from '@/components/asked-for'
 import { COUNTER_PAID, mobileMoney, type CounterPaid, type Sale } from '@/lib/shop-counter'
 
 type Option = { id: number; name: string; price: number; stock: number }
 type Product = { id: number; name: string; sku: string | null; image: string | null; price: number; stock: number; options: Option[] }
 type Line = { key: string; product_id: number; variant_id: number | null; name: string; variant: string | null; listPrice: number; price: number; quantity: number; stock: number }
 /** the online order being paid here; number is empty for an order made by a phone request */
-type Order = { id: string; number: string; customer: string; phone: string; extra: number; takeNow: boolean }
+type Order = { id: string; number: string; customer: string; phone: string; extra: number; takeNow: boolean; store?: string | null; requests?: { text: string; quantity: number }[] }
 type Done = Pick<Sale, 'no' | 'total' | 'paidVia' | 'at' | 'items'>
 
 export default function CounterPage() {
@@ -100,7 +102,9 @@ function Counter() {
     const t = setInterval(() => { fetch(`/api/shop-sales/request/${waiting}`, { cache: 'no-store' }).then((r) => r.json()).then((r) => { if (live) answered.current(r) }).catch(() => null) }, 4000)
     return () => { live = false; clearInterval(t) }
   }, [waiting])
+  const unpriced = order?.requests?.length ? `First price or remove what the customer asked for: ${order.requests.map((r) => r.text).join(', ')}.` : null
   const request = async () => {
+    if (unpriced) { setFail(unpriced); return }
     setBusy(true); setFail(null)
     const id = order?.id ?? crypto.randomUUID()
     const o = order ?? { id, number: '', customer: '', phone, extra: 0, takeNow: true }
@@ -112,6 +116,7 @@ function Counter() {
   }
 
   const sell = async () => {
+    if (unpriced) { setFail(unpriced); return }
     setBusy(true); setFail(null)
     saleId.current ??= crypto.randomUUID()
     const post = (allow_short: boolean) => send<{ no?: number; total?: number; short?: string }>('/api/shop-sales', 'POST', {
@@ -135,6 +140,7 @@ function Counter() {
         <Link href="/orders"><Btn><Globe className="h-4 w-4" /> Customer ordered online</Btn></Link>
       </PageHeader>
       <CounterTabs />
+      <StoreQueue openId={order?.id ?? null} />
       <div className="grid items-start gap-5 pb-20 lg:grid-cols-[minmax(0,1fr)_380px] lg:pb-0">
         <div className="min-w-0">
           <label className="relative mb-3 block">
@@ -178,8 +184,13 @@ function Counter() {
           <Card title={pieces ? `This sale · ${pieces} piece${pieces === 1 ? '' : 's'}` : 'This sale'}>
             {order?.number && (
               <div className="mb-3 space-y-2 rounded-xl bg-orange-50 p-3 text-sm">
-                <div className="flex items-start gap-2"><span className="min-w-0 flex-1"><b>Online order {order.number}</b><span className="block text-slate-600">{[order.customer, order.phone].filter(Boolean).join(' · ')}</span></span>
+                <div className="flex items-start gap-2"><span className="min-w-0 flex-1"><b>{order.store ? `In-shop order ${order.store}` : `Online order ${order.number}`}</b><span className="block text-slate-600">{[order.customer, order.phone].filter(Boolean).join(' · ')}</span></span>
                   <button type="button" disabled={busy || !!waiting} onClick={closeOrder} aria-label="Close this order" className="rounded-lg p-1 text-slate-500 hover:bg-orange-100"><X className="h-4 w-4" /></button></div>
+                {!!order.requests?.length && (
+                  <AskedFor orderId={order.id} requests={order.requests} disabled={busy || !!waiting}
+                    onPriced={(index, line) => { saleId.current = null; setOrder({ ...order, requests: order.requests!.filter((_, i) => i !== index) }); setCart((c) => [...c, { key: `${line.product_id}-0`, product_id: line.product_id, variant_id: null, name: line.name, variant: null, listPrice: line.price, price: line.price, quantity: line.quantity, stock: line.stock }]) }}
+                    onDropped={(index) => setOrder({ ...order, requests: order.requests!.filter((_, i) => i !== index) })} />
+                )}
                 <label className="flex items-center gap-2"><input type="checkbox" checked={order.takeNow} disabled={busy || !!waiting} onChange={(e) => { saleId.current = null; setOrder({ ...order, takeNow: e.target.checked }) }} className="h-4 w-4 accent-orange-500" />Customer takes it now</label>
               </div>
             )}
