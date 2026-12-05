@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff, Plus, Search } from 'lucide-react'
 import { Badge, Btn, Card, Empty, PageHeader, Pager, Table, input, send, td, tsh, useAdmin } from '@/components/kit'
 import { BuyingPrice } from '@/components/buying-price'
+import { SellingPrice } from '@/components/selling-price'
 import { useIsOwner } from '@/components/role'
 import { optimizedImg } from '@/lib/image-optimize'
 
@@ -44,6 +45,12 @@ function ProductsInner() {
     try { await send('/api/shop-money/costs', 'PATCH', { product_id: p.id, buying }) }
     catch (e) { put({ buying: p.buying, estimated: p.estimated }); alert(`${p.name}: ${e instanceof Error ? e.message : 'buying price not saved'}`) }
   }
+  const savePrice = async (p: P, price: number) => {
+    const put = (x: number) => setData((d) => d && { ...d, products: d.products.map((y) => (y.id === p.id ? { ...y, price: x } : y)) })
+    put(price)
+    try { await send(`/api/products/${p.id}`, 'PATCH', { price }) }
+    catch (e) { put(p.price); alert(`${p.name}: ${e instanceof Error ? e.message : 'price not saved'}`) }
+  }
   const sel = `${input} !w-auto max-w-full py-2`
   const thumb = (p: P, size: string) => (
     <span className={`${size} shrink-0 overflow-hidden rounded-lg border border-slate-100 bg-slate-50`}>
@@ -76,16 +83,17 @@ function ProductsInner() {
                 {thumb(p, 'h-14 w-14')}
                 <span className="min-w-0">
                   <span className="line-clamp-2 text-sm font-semibold">{p.name}</span>
-                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500"><b className="text-slate-900 tabular-nums">{tsh(p.price)}</b>{stockBadge(p)}<span>{p.sold_count || 0} sold</span></span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">{stockBadge(p)}<span>{p.sold_count || 0} sold</span></span>
                 </span>
               </Link>
               <Btn small variant="ghost" busy={busy === p.id} onClick={() => toggleHidden(p)} aria-label={p.is_hidden ? 'Show in shop' : 'Hide from shop'}>{p.is_hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Btn>
+              <div className="flex w-full items-start justify-between gap-3 pl-[68px] text-xs text-slate-500"><span className="pt-2">Selling price</span><span className="w-32"><SellingPrice p={p} buying={isOwner ? p.buying : null} onSave={(n) => savePrice(p, n)} /></span></div>
               {isOwner && p.isHonic && <div className="flex w-full items-center justify-between gap-3 pl-[68px] text-xs text-slate-500">Buying price<span className="w-32"><BuyingPrice p={p} onSave={(n) => saveBuying(p, n)} /></span></div>}
             </li>
           ))}
         </ul>
         <div className={`hidden md:block ${isOwner ? 'max-xl:[&_:is(td,th):is(:nth-child(2),:nth-child(6))]:hidden' : ''}`}>{/* room for the buying price */}
-        <Table head={['Product', 'Category', ...(isOwner ? ['Buying price'] : []), 'Price', 'Stock', 'Sold', '']} loading={loading && !data} empty={data && data.products.length === 0 ? <Empty>No products match.</Empty> : null}>
+        <Table head={['Product', 'Category', ...(isOwner ? ['Buying price'] : []), 'Selling price', 'Stock', 'Sold', '']} loading={loading && !data} empty={data && data.products.length === 0 ? <Empty>No products match.</Empty> : null}>
           {data?.products.map((p) => (
             <tr key={p.id} className={`hover:bg-slate-50 ${p.is_hidden ? 'opacity-60' : ''}`}>
               <td className={td}>
@@ -96,7 +104,7 @@ function ProductsInner() {
               </td>
               <td className={`${td} text-slate-600`}>{(p.category_id && catName.get(p.category_id)) || '—'}</td>
               {isOwner && <td className={td}>{p.isHonic ? <div className="w-28"><BuyingPrice p={p} onSave={(n) => saveBuying(p, n)} /></div> : '—'}</td>}
-              <td className={`${td} whitespace-nowrap tabular-nums`}><b>{tsh(p.price)}</b>{p.original_price && p.original_price > p.price ? <span className="block text-xs text-slate-400 line-through">{tsh(p.original_price)}</span> : null}</td>
+              <td className={td}><div className="w-28"><SellingPrice p={p} buying={isOwner ? p.buying : null} onSave={(n) => savePrice(p, n)} /></div>{p.original_price && p.original_price > p.price ? <span className="block text-right text-xs text-slate-400 line-through">{tsh(p.original_price)}</span> : null}</td>
               <td className={td}>{stockBadge(p)}</td>
               <td className={`${td} tabular-nums text-slate-600`}>{p.sold_count || 0}</td>
               <td className={`${td} text-right`}>

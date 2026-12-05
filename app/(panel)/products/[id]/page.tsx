@@ -19,7 +19,7 @@ function EditInner({ id }: { id: string }) {
   return (
     <>
       <PageHeader back={{ href: '/products', label: 'Products' }} title={p.name} text={`#${p.id} · ${p.sold_count || 0} sold · ${p.views || 0} views${p.isHonic ? ' · official Honic' : ' · listed by a seller'}`}>
-        <a href={`${SHOP_URL}/products/${p.slug || p.id}`} target="_blank" rel="noopener noreferrer"><Btn><ExternalLink className="h-4 w-4" /> View in shop</Btn></a>
+        <a href={`${SHOP_URL}/products/${p.id}`} target="_blank" rel="noopener noreferrer"><Btn><ExternalLink className="h-4 w-4" /> View in shop</Btn></a>
       </PageHeader>
       {sp.get('created') && <div className="mb-4"><Notice tone="ok">Product created. Add options below if it comes in sizes, colours or models.</Notice></div>}
       <ProductForm key={data.variants} id={p.id} initial={p} variants={data.variants} />

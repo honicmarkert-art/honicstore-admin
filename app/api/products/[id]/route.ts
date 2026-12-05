@@ -6,6 +6,9 @@ import { ProductInput } from '@/lib/product-schema'
 import { setStock } from '@/lib/variants'
 import { deleteUnusedPictures, productPictures } from '@/lib/storage-cleanup'
 
+/** importer notes in specifications (same list as components/product-form.tsx) */
+const INTERNAL_SPEC = /^(taobao|aliexpress|1688|source$|search_query$|reference_price|honic_price|price_cny|cny|cost|buying|supplier_url|listing$|language$|import_|_)/i
+
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
@@ -45,7 +48,12 @@ export const PATCH = withAdmin<P>(async ({ db, params, request, audit, profile, 
     const { data: taken } = await db.from('products').select('id').eq('slug', b!.slug).neq('id', id).limit(1).maybeSingle()
     if (taken) return adminError('Another product already uses this web address. Change it a little.', 409)
   }
-  const { data: old } = await db.from('products').select('slug, image, gallery, specification_images, variant_images').eq('id', id).maybeSingle()
+  const { data: old } = await db.from('products').select('slug, image, gallery, specification_images, variant_images, specifications').eq('id', id).maybeSingle()
+  // importer notes (supplier links, yuan price) are not shown in the form: keep them when the specifications are saved
+  if (b!.specifications && old?.specifications && typeof old.specifications === 'object' && !Array.isArray(old.specifications)) {
+    const kept = Object.entries(old.specifications as Record<string, unknown>).filter(([k]) => INTERNAL_SPEC.test(k.trim()) && !(k in b!.specifications!))
+    if (kept.length) patch.specifications = { ...b!.specifications, ...Object.fromEntries(kept) }
+  }
   const before = b!.slug ? old?.slug : null
   const { data, error } = await db.from('products').update(patch).eq('id', id).select('id, slug, image, gallery, specification_images, variant_images').maybeSingle()
   if (error || !data) return adminError('Could not save the product', 500)

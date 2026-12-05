@@ -47,6 +47,14 @@ const num = (v: string) => Number(v.replace(/[^\d]/g, '')) || 0
 const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80)
 const videoKind = (u: string) => (/youtu\.?be/i.test(u) ? 'YouTube' : /vimeo\.com/i.test(u) ? 'Vimeo' : /\.(mp4|webm|mov)(\?|$)/i.test(u) ? 'Video file' : '')
 
+/** Importer notes kept in specifications (supplier links, yuan price): not edited here, kept by the server on save. */
+const INTERNAL_SPEC = /^(taobao|aliexpress|1688|source$|search_query$|reference_price|honic_price|price_cny|cny|cost|buying|supplier_url|listing$|language$|import_|_)/i
+/** Specification rows as text (some imports saved numbers or lists), without importer notes. */
+const specRows = (o: unknown): [string, string][] =>
+  o && typeof o === 'object' && !Array.isArray(o)
+    ? Object.entries(o as Record<string, unknown>).filter(([k, v]) => !INTERNAL_SPEC.test(k.trim()) && v != null && typeof v !== 'object').map(([k, v]) => [k, String(v)])
+    : []
+
 export function ProductForm({ id, initial, variants = 0 }: { id?: number; initial?: Partial<ProductData>; variants?: number }) {
   const router = useRouter()
   const owner = useIsOwner()
@@ -54,7 +62,7 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
     // every photo the shop shows, in the shop's order: main, older extra photos, gallery (no repeats)
     const extra = (initial?.variant_images || []).map((v) => (typeof v === 'string' ? v : v?.imageUrl || '')).filter((u) => u.startsWith('https://'))
     const all = [...new Set([initial?.image, ...extra, ...(initial?.gallery || [])].filter((u): u is string => !!u))].slice(0, 21)
-    return { ...EMPTY, ...initial, image: all[0] || null, gallery: all.slice(1), variant_images: undefined, specifications: initial?.specifications || {}, specification_images: initial?.specification_images || [], same_day_delivery: !!initial?.same_day_delivery }
+    return { ...EMPTY, ...initial, image: all[0] || null, gallery: all.slice(1), variant_images: undefined, specifications: Object.fromEntries(specRows(initial?.specifications)), specification_images: initial?.specification_images || [], same_day_delivery: !!initial?.same_day_delivery }
   }, [initial])
   const hadExtraPhotos = (initial?.variant_images || []).length > 0
   const [p, setP] = useState<ProductData>(start)

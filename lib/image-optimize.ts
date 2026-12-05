@@ -39,6 +39,7 @@ export function canOptimizeImage(src?: string | null): boolean {
 
 /** Widths the optimizer accepts (next.config.mjs images.deviceSizes + imageSizes). */
 const OPTIMIZER_WIDTHS = [64, 128, 256, 384, 640, 828, 1080, 1440, 1920]
+const OPTIMIZER_OFF = true
 
 /**
  * For plain <img> tags: the same resized WebP that next/image would serve (via /_next/image),
@@ -48,6 +49,8 @@ const OPTIMIZER_WIDTHS = [64, 128, 256, 384, 640, 828, 1080, 1440, 1920]
  */
 export function optimizedImg(src: string | null | undefined, width: number, quality: 60 | 75 | 80 | 85 = 75): string {
   const safe = safeImageSrc(src)
+  // this app has image optimization switched off (next.config.mjs images.unoptimized): /_next/image does not exist here
+  if (OPTIMIZER_OFF) return safe
   if (!canOptimizeImage(safe)) return safe
   const target = width * 2
   const w = OPTIMIZER_WIDTHS.find((x) => x >= target) ?? OPTIMIZER_WIDTHS[OPTIMIZER_WIDTHS.length - 1]
