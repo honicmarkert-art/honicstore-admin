@@ -25,7 +25,12 @@ export function StoreQueue({ openId }: { openId: string | null }) {
   const { data, reload } = useAdmin<{ orders: StoreOrder[] }>('/api/store-orders')
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  useEffect(() => { const t = setInterval(reload, 8000); return () => clearInterval(t) }, [reload])
+  useEffect(() => { // every 15 s, only while the counter screen is in front (a hidden tab costs server time for nothing)
+    const t = setInterval(() => { if (document.visibilityState === 'visible') reload() }, 15_000)
+    const back = () => { if (document.visibilityState === 'visible') reload() }
+    document.addEventListener('visibilitychange', back)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', back) }
+  }, [reload])
   useEffect(() => { reload() }, [openId, reload]) // after a sale the list changes
 
   const act = async (o: StoreOrder, action: 'handed' | 'remove') => {
