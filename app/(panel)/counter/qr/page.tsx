@@ -38,7 +38,7 @@ export default function QrPosterPage() {
           <li><b>1.</b> Scan · Skani msimbo huu</li>
           <li><b>2.</b> Pick your components, or snap your parts list · Chagua vifaa, au piga picha orodha yako</li>
           <li><b>3.</b> Send to the counter · Tuma kaunta</li>
-          <li><b>4.</b> Pay by phone or at the counter · Lipa kwa simu au kaunta</li>
+          <li><b>4.</b> Pay by phone or at the counter · Lipa kwa simu au keshi</li>
         </ol>
         <p className="mt-6 text-sm text-slate-500">No camera? Open <b className="text-slate-800">{URL_.replace(/^https?:\/\//, '')}</b></p>
       </div>
