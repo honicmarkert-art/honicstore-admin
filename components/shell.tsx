@@ -131,7 +131,7 @@ export function AdminShell({ name, email, role, children }: { name: string; emai
   const sidebar = (
     <nav className="flex h-full flex-col" aria-label="Admin">
       <div className="flex h-16 items-center gap-2.5 px-5">
-        <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-lg font-black text-white shadow-sm">H</span>
+        <img src="/brand/honic-mark.png" alt="" width={159} height={132} className="h-9 w-9 shrink-0 object-contain" />
         <span className="leading-tight"><span className="block font-black tracking-tight text-white">Honic</span><span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-orange-300">Admin</span></span>
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

@@ -43,7 +43,7 @@ export default function QrPosterPage() {
         {/* Company bar: name on the left */}
         <header className="flex items-center justify-between gap-4 bg-slate-950 px-7 py-5 text-white">
           <div className="flex items-center gap-3">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-orange-400 to-orange-600 text-2xl font-black text-white shadow-lg shadow-orange-500/30">H</span>
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white p-1.5 shadow-lg shadow-orange-500/20"><img src="/brand/honic-mark.png" alt="" width={159} height={132} className="h-full w-full shrink-0 object-contain" /></span>
             <div className="text-left leading-tight">
               <p className="text-xl font-black tracking-tight">Honic Company Limited</p>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-300">Honic Market</p>

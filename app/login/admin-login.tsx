@@ -83,7 +83,7 @@ export function AdminLogin() {
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(60%_50%_at_50%_0%,rgba(249,115,22,0.18),transparent)]" />
       <div className="relative w-full max-w-md">
         <div className="mb-6 flex items-center justify-center gap-2.5">
-          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-orange-400 to-orange-600 text-xl font-black text-white shadow-lg">H</span>
+          <img src="/brand/honic-mark.png" alt="" width={159} height={132} className="h-11 w-11 shrink-0 object-contain" />
           <span className="leading-tight"><span className="block text-lg font-black text-white">Honic</span><span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-orange-300">Admin</span></span>
         </div>
         <div className="rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
