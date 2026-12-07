@@ -21,7 +21,7 @@ export const tzDay = (d: Date | string = new Date()) => new Date(new Date(d).get
 export function receiptLink(sale: Pick<Sale, 'no' | 'total' | 'paidVia' | 'at' | 'items'>, phone = '') {
   const money = (n: number) => `TSh ${Math.round(n).toLocaleString('en-US')}`
   const text = [
-    '*Honic Company Store*',
+    '*Honic Market*',
     `Receipt S-${sale.no} · ${new Date(sale.at).toLocaleString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
     '',
     ...sale.items.map((i) => `${i.quantity} × ${i.name}${i.variant ? ` (${i.variant})` : ''}: ${money(i.quantity * i.price)}`),

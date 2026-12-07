@@ -46,7 +46,7 @@ export default function QrPosterPage() {
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-orange-400 to-orange-600 text-2xl font-black text-white shadow-lg shadow-orange-500/30">H</span>
             <div className="text-left leading-tight">
               <p className="text-xl font-black tracking-tight">Honic Company Limited</p>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-300">Honic Company Store</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-300">Honic Market</p>
             </div>
           </div>
           <span className="hidden rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/90 ring-1 ring-white/20 sm:inline">DIY · Vifaa</span>

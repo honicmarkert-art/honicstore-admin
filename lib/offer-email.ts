@@ -105,7 +105,7 @@ export function renderOffer(o: Offer, products: OfferProduct[], footnote: { html
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
   <tr><td style="padding:4px 4px 12px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-      <td><a href="${safe(tag(site, campaign))}" style="text-decoration:none"><img src="${safe(`${site}/email/honic-logo.png`)}" width="132" height="63" alt="Honic Store" style="display:block;border:0;width:132px;height:auto;border-radius:10px;background:#ffffff"></a></td>
+      <td><a href="${safe(tag(site, campaign))}" style="text-decoration:none"><img src="${safe(`${site}/email/honic-logo.png`)}" width="132" height="63" alt="Honic Market" style="display:block;border:0;width:132px;height:auto;border-radius:10px;background:#ffffff"></a></td>
       <td align="right"><a href="${safe(tag(`${site}/products`, campaign))}" style="font:700 12px ${FONT};color:${INK};text-decoration:none;border:1px solid #d4d4d8;border-radius:999px;padding:6px 12px;background:#fff">Marketplace</a>&nbsp;<a href="${safe(tag(`${site}/buy-from-china`, campaign))}" style="font:700 12px ${FONT};color:${RED};text-decoration:none;border:1px solid #f3c1c9;border-radius:999px;padding:6px 12px;background:#fff">✈ China</a></td>
     </tr></table>
   </td></tr>
@@ -127,7 +127,7 @@ export function renderOffer(o: Offer, products: OfferProduct[], footnote: { html
     <div style="font:13px ${FONT};color:${MUTED};margin-top:12px">Maswali? Tuandikie WhatsApp <a href="https://wa.me/${wa}" style="color:#059669;font-weight:700;text-decoration:none">+${wa.slice(0, 3)} ${wa.slice(3, 6)} ${wa.slice(6, 9)} ${wa.slice(9)}</a></div>
   </td></tr>
   <tr><td align="center" style="padding:18px 16px 8px;font:12px/18px ${FONT};color:${MUTED}">
-    Honic Company Store · Dar es Salaam, Tanzania · <a href="${safe(tag(site, campaign))}" style="color:${MUTED}">honiccompanystore.com</a><br>${footnote.html}
+    Honic Market · Dar es Salaam, Tanzania · <a href="${safe(tag(site, campaign))}" style="color:${MUTED}">honiccompanystore.com</a><br>${footnote.html}
   </td></tr>
 </table></td></tr></table></body></html>`
 

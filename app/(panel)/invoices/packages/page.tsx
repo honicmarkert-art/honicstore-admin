@@ -102,7 +102,7 @@ function companyDefaults(): Omit<PackageDraft, "id" | "invoiceNumber" | "clientN
     currency: "TZS",
     taxRate: 0,
     discount: 0,
-    fromName: "Honic Company Store",
+    fromName: "Honic Market",
     companyTagline: "ONLINE RETAIL",
     fromAddress: COMPANY_ADDRESS_DEFAULT,
     companyWebsite: WWW_STORE_WEBSITE,
