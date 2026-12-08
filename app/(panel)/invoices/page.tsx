@@ -1,5 +1,6 @@
 "use client"
 
+import { toPrivateAssetUrl } from "@/lib/private-assets"
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -860,8 +861,8 @@ export default function AdminInvoicesPage({
         }
         if (typeof p.invoiceLogo === "string" && p.invoiceLogo) setInvoiceLogo(p.invoiceLogo)
         else setInvoiceLogo(LOGO_PUBLIC_URL)
-        if (typeof p.signatureImage === "string" && p.signatureImage) setSignatureImage(p.signatureImage)
-        setStampImage(typeof p.stampImage === "string" ? p.stampImage : "")
+        if (typeof p.signatureImage === "string" && p.signatureImage) setSignatureImage(toPrivateAssetUrl(p.signatureImage))
+        setStampImage(typeof p.stampImage === "string" ? toPrivateAssetUrl(p.stampImage) : "")
 
         let loadedItems: InvoiceItem[] = []
         if (Array.isArray(p.items) && p.items.length) {
@@ -996,9 +997,9 @@ export default function AdminInvoicesPage({
       const savedLogo = localStorage.getItem(LOGO_STORAGE_KEY)
       setInvoiceLogo(savedLogo || LOGO_PUBLIC_URL)
       const savedSig = localStorage.getItem(SIGNATURE_STORAGE_KEY)
-      if (savedSig) setSignatureImage(savedSig)
+      if (savedSig) setSignatureImage(toPrivateAssetUrl(savedSig))
       const savedStamp = localStorage.getItem(STAMP_STORAGE_KEY)
-      if (savedStamp) setStampImage(savedStamp)
+      if (savedStamp) setStampImage(toPrivateAssetUrl(savedStamp))
     } catch {
       setInvoiceLogo(LOGO_PUBLIC_URL)
     }

@@ -1,5 +1,6 @@
 "use client"
 
+import { toPrivateAssetUrl } from "@/lib/private-assets"
 import {
   Suspense,
   useEffect,
@@ -271,9 +272,9 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
       const savedLogo = localStorage.getItem(LOGO_STORAGE_KEY)
       if (savedLogo) setInvoiceLogo(savedLogo)
       const savedSig = localStorage.getItem(SIGNATURE_STORAGE_KEY)
-      if (savedSig) setSignatureImage(savedSig)
+      if (savedSig) setSignatureImage(toPrivateAssetUrl(savedSig))
       const savedStamp = localStorage.getItem(STAMP_STORAGE_KEY)
-      if (savedStamp) setStampImage(savedStamp)
+      if (savedStamp) setStampImage(toPrivateAssetUrl(savedStamp))
     } catch {
       // ignore
     }
@@ -345,8 +346,8 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
           )
         }
         if (typeof p.invoiceLogo === "string") setInvoiceLogo(p.invoiceLogo)
-        if (typeof p.stampImage === "string") setStampImage(p.stampImage)
-        if (typeof p.signatureImage === "string") setSignatureImage(p.signatureImage)
+        if (typeof p.stampImage === "string") setStampImage(toPrivateAssetUrl(p.stampImage))
+        if (typeof p.signatureImage === "string") setSignatureImage(toPrivateAssetUrl(p.signatureImage))
       } catch (e) {
         toast({
           title: "Load failed",

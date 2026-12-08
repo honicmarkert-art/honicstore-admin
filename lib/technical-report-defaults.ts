@@ -130,11 +130,10 @@ export const TSP_XRAY_PSU_REPORT: TechnicalReportDefaults = {
 /** @deprecated Use TSP_XRAY_PSU_REPORT */
 export const PSU_DIAGNOSTIC_REPORT = TSP_XRAY_PSU_REPORT
 
-export const STAMP_PUBLIC_URL =
-  "https://qobobocldfjhdkpjyuuq.supabase.co/storage/v1/object/public/invoice-assets/invoices/admin/stamp/company-stamp.jpg"
+// stamp and signature are private (admin-only link, see lib/private-assets.ts); the names stay for existing imports
+export const STAMP_PUBLIC_URL = "/api/invoices/assets/file?path=invoices%2Fadmin%2Fstamp%2Fcompany-stamp.jpg"
 
-export const SIGNATURE_PUBLIC_URL =
-  "https://qobobocldfjhdkpjyuuq.supabase.co/storage/v1/object/public/invoice-assets/invoices/admin/signature/prepared-by-signature-white-v2.png"
+export const SIGNATURE_PUBLIC_URL = "/api/invoices/assets/file?path=invoices%2Fadmin%2Fsignature%2Fprepared-by-signature-white-v2.png"
 
 export const LOGO_PUBLIC_URL =
   "https://qobobocldfjhdkpjyuuq.supabase.co/storage/v1/object/public/invoice-assets/invoices/admin/logo/company-logo.jpg"
