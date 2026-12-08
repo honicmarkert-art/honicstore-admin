@@ -1,11 +1,12 @@
 import { withAdmin, adminJson, adminError } from "@/lib/route"
+import { PRIVATE_ASSETS_BUCKET, PRIVATE_ASSET_KINDS, privateAssetUrl } from "@/lib/private-assets"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
 
 /**
- * POST /api/invoices/assets { kind, filename, dataUrl } -> public URL of a document picture
- * (logo, stamp, signature, photos in a report). Only real PNG / JPEG / WebP / GIF images up to 5 MB
+ * POST /api/invoices/assets { kind, filename, dataUrl } -> URL of a document picture (logo, stamp, signature,
+ * photos in a report). Signatures and stamps go to the private bucket and come back as an admin-only link. Only real PNG / JPEG / WebP / GIF images up to 5 MB
  * are accepted: the bucket is public, so nothing that a browser could run (HTML, SVG) may go in.
  */
 const BUCKET = process.env.SUPABASE_INVOICE_ASSETS_BUCKET || "invoice-assets"
@@ -30,8 +31,10 @@ export const POST = withAdmin(async ({ request, user, db, audit }) => {
   if (!type.magic(buffer)) return adminError("That file is not the picture type it says it is")
 
   const path = `invoices/${user.id}/${kind}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${type.ext}`
-  const upload = await db.storage.from(BUCKET).upload(path, buffer, { contentType: m[1], upsert: false, cacheControl: "31536000" })
+  const isPrivate = PRIVATE_ASSET_KINDS.has(kind)
+  const bucket = isPrivate ? PRIVATE_ASSETS_BUCKET : BUCKET
+  const upload = await db.storage.from(bucket).upload(path, buffer, { contentType: m[1], upsert: false, cacheControl: "31536000" })
   if (upload.error) return adminError("Upload failed", 500)
-  await audit("DOCUMENT_ASSET_UPLOADED", { resourceType: "invoice_asset", resourceId: path, kind, bytes: buffer.length })
-  return adminJson({ success: true, bucket: BUCKET, path, url: db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl })
+  await audit("DOCUMENT_ASSET_UPLOADED", { resourceType: "invoice_asset", resourceId: path, kind, bytes: buffer.length, private: isPrivate })
+  return adminJson({ success: true, bucket, path, url: isPrivate ? privateAssetUrl(path) : db.storage.from(bucket).getPublicUrl(path).data.publicUrl })
 })
