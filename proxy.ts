@@ -16,7 +16,7 @@ const CSP = [
   `img-src 'self' data: blob: https:`,
   "media-src 'self' https:",
   "font-src 'self'",
-  `connect-src 'self'${SUPABASE ? ` ${SUPABASE}` : ''}${isDev ? ' ws:' : ''}`,
+  `connect-src 'self' https://*.ingest.us.sentry.io${SUPABASE ? ` ${SUPABASE}` : ''}${isDev ? ' ws:' : ''}`,
   "frame-src 'none'",
   "object-src 'none'",
   "base-uri 'none'",
