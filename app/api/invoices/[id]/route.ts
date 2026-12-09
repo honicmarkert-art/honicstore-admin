@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { withAdmin } from "@/lib/route"
 import { isAutoCategoryReference, referenceMatchesCategory } from "@/lib/project-reference"
-import { referenceForCategory } from "@/lib/invoice-sequence"
+import { DOCUMENT_NUMBER_PATTERN, referenceForCategory } from "@/lib/invoice-sequence"
 import { clearInvoiceReadCache } from "@/lib/invoice-read-cache"
 
 export const dynamic = "force-dynamic"
@@ -122,13 +122,19 @@ export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, use
       payload: nextPayload,
       updated_at: new Date().toISOString(),
     }
-    if (patch.invoiceNumber !== undefined) update.invoice_number = patch.invoiceNumber
+    if (patch.invoiceNumber !== undefined) {
+      const number = patch.invoiceNumber.trim()
+      if (!DOCUMENT_NUMBER_PATTERN.test(number)) return NextResponse.json({ error: "Use only letters, numbers and - / _ . in the number (3 to 60 characters)." }, { status: 400 })
+      update.invoice_number = number
+      ;(nextPayload as Record<string, unknown>).invoiceNumber = number
+    }
     if (patch.clientName !== undefined) update.client_name = patch.clientName.trim()
     if (patch.issueDate !== undefined) update.issue_date = patch.issueDate || null
     if (patch.dueDate !== undefined) update.due_date = patch.dueDate || null
     if (patch.grandTotal !== undefined) update.grand_total = patch.grandTotal
 
     const { data, error } = await supabase.from(INVOICES_TABLE).update(update).eq("id", id).select("*").single()
+    if (error?.code === "23505") return NextResponse.json({ error: `${update.invoice_number} is already used by another document. Choose a different number.` }, { status: 409 })
     if (error) return NextResponse.json({ error: "Failed to update invoice", details: error.message }, { status: 500 })
     await audit(patch.paymentEntry ? "DOCUMENT_PAYMENT_RECORDED" : patch.removePaymentRecordId ? "DOCUMENT_PAYMENT_REMOVED" : patch.confirmed !== undefined ? (patch.confirmed ? "DOCUMENT_CONFIRMED" : "DOCUMENT_UNCONFIRMED") : "DOCUMENT_UPDATED", { resourceType: "invoice", resourceId: id, number: data?.invoice_number, fields: Object.keys(patch), ...(patch.paymentEntry ? { amount: patch.paymentEntry.amount } : {}) })
     clearInvoiceReadCache()

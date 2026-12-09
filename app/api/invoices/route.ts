@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { withAdmin } from "@/lib/route"
 import { parseProjectYear, projectYearOrFilter, recordInProjectYear } from "@/lib/project-year"
-import { generateNextInvoiceNumber, nextReferences, referenceForCategory } from "@/lib/invoice-sequence"
+import { DOCUMENT_NUMBER_PATTERN, generateNextInvoiceNumber, nextReferences, referenceForCategory } from "@/lib/invoice-sequence"
 import { clearInvoiceReadCache, invoiceCacheKey, readInvoiceCache, writeInvoiceCache } from "@/lib/invoice-read-cache"
 import { LIST_INVOICE_SELECT, withSlimPayload } from "@/lib/invoice-row"
 import { z } from "zod"
@@ -57,7 +57,12 @@ export const POST = withAdmin(async ({ request, user, db, audit }) => {
       }
 
       const now = new Date().toISOString()
-      const fixedInvoiceNumber = String(existing.invoice_number || invoice.invoiceNumber || "").trim()
+      // The number can be corrected by hand on a saved document; it must stay unique (the database refuses duplicates)
+      const requestedNumber = String(invoice.invoiceNumber || "").trim()
+      if (requestedNumber && requestedNumber !== existing.invoice_number && !DOCUMENT_NUMBER_PATTERN.test(requestedNumber)) {
+        return NextResponse.json({ error: "Use only letters, numbers and - / _ . in the number (3 to 60 characters)." }, { status: 400 })
+      }
+      const fixedInvoiceNumber = requestedNumber || String(existing.invoice_number || "").trim()
       const referenceNumber = await referenceForCategory(supabase, String(body?.projectCategory || ""), String(body?.referenceNumber || ""))
       const updateRecord = {
         invoice_number: fixedInvoiceNumber,
@@ -78,6 +83,9 @@ export const POST = withAdmin(async ({ request, user, db, audit }) => {
         .eq("id", invoice.invoiceId)
         .select()
         .single()
+      if (updateResult.error?.code === "23505") {
+        return NextResponse.json({ error: `${fixedInvoiceNumber} is already used by another document. Choose a different number.` }, { status: 409 })
+      }
       if (updateResult.error) {
         return NextResponse.json(
           {
@@ -88,7 +96,7 @@ export const POST = withAdmin(async ({ request, user, db, audit }) => {
           { status: 500 }
         )
       }
-    await audit("DOCUMENT_UPDATED", { resourceType: "invoice", resourceId: invoice.invoiceId, number: fixedInvoiceNumber, client: clientName })
+    await audit("DOCUMENT_UPDATED", { resourceType: "invoice", resourceId: invoice.invoiceId, number: fixedInvoiceNumber, client: clientName, ...(fixedInvoiceNumber !== existing.invoice_number ? { previousNumber: existing.invoice_number } : {}) })
     clearInvoiceReadCache()
     return NextResponse.json({ success: true, invoice: updateResult.data })
   }

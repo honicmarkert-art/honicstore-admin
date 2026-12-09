@@ -9,7 +9,7 @@ type SupabaseQuery = {
   }
 }
 
-export function invoiceNumberSeries(documentKind: string | undefined, year: number, clientName = ""): { pattern: RegExp; prefix: string; format: (value: string) => string } {
+export function invoiceNumberSeries(documentKind: string | undefined, year: number, clientName = ""): { pattern: RegExp; prefix: string; searchPrefix?: string; format: (value: string) => string } {
   if (documentKind === "technical_report") {
     const prefix = `TR-${year}-`
     return { pattern: new RegExp(`^TR-${year}-(\\d+)$`), prefix, format: (value) => `${prefix}${value}` }
@@ -35,9 +35,14 @@ export function invoiceNumberSeries(documentKind: string | undefined, year: numb
     // Use non-capturing group for initials so capture group 1 is always the number
     pattern: new RegExp(`^INV-${year}-(?:.*-)?HCIR-(\\d+)$`),
     prefix,
+    // One running number for all clients: search every invoice of the year, not just these initials
+    searchPrefix: `INV-${year}-`,
     format: (value) => `${prefix}${value}`
   }
 }
+
+/** A number typed by hand when correcting a document: letters, digits and - / _ . only, 3–60 characters. */
+export const DOCUMENT_NUMBER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9\-\/_.]{2,59}$/
 
 export function clientInitials(name: string): string {
   const skip = new Set(["of", "and", "the", "for", "a", "an"])
@@ -64,8 +69,8 @@ export async function generateNextInvoiceNumber(supabase: SupabaseQuery, documen
   const { data, error } = await supabase
     .from(INVOICES_TABLE)
     .select("invoice_number")
-    .like("invoice_number", `${series.prefix}%`)
-    .limit(400)
+    .like("invoice_number", `${series.searchPrefix || series.prefix}%`)
+    .limit(5000)
   if (error) throw new Error(error.message)
   const numbers = (data || []).map((row: { invoice_number?: string }) => String(row?.invoice_number || ""))
   return nextFromMatches(numbers, series.pattern, series.format)

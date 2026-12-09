@@ -2460,13 +2460,12 @@ export default function AdminInvoicesPage({
       void refreshSavedItemCatalog()
       return data?.invoice
     } catch (error) {
-      if (!silent) {
-        toast({
-          title: "Save failed",
-          description: error instanceof Error ? error.message : "Could not save invoice.",
-          variant: "destructive",
-        })
-      }
+      // shown even for the quiet save before a PDF download, so a refused number is never silent
+      toast({
+        title: "Save failed",
+        description: error instanceof Error ? error.message : "Could not save invoice.",
+        variant: "destructive",
+      })
       return null
     } finally {
       setIsSavingInvoice(false)
@@ -2810,7 +2809,17 @@ export default function AdminInvoicesPage({
                 <div className="text-left sm:text-right">
                   <p className="flex flex-wrap items-baseline justify-end gap-1 text-sm font-extrabold text-slate-900">
                     <span>{docLabels.numberLabel}</span>
-                    <span>{invoiceNumber || "—"}</span>
+                    {savedInvoiceId && !isPreviewOnly ? (
+                      <SheetField
+                        editable
+                        value={invoiceNumber}
+                        onChange={setInvoiceNumber}
+                        placeholder="Document number"
+                        className="w-auto min-w-[14ch] text-right font-extrabold sm:max-w-[26ch]"
+                      />
+                    ) : (
+                      <span>{invoiceNumber || "—"}</span>
+                    )}
                   </p>
                   {!isDeliveryNote && docLabels.referenceLabel && (!isPreviewOnly || referenceNumber.trim()) ? (
                     <p className="mt-0.5 flex flex-wrap items-baseline justify-end gap-1 text-sm font-semibold text-slate-900">
