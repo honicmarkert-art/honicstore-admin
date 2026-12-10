@@ -4,6 +4,7 @@ import { withAdmin } from "@/lib/route"
 import { isAutoCategoryReference, referenceMatchesCategory } from "@/lib/project-reference"
 import { DOCUMENT_NUMBER_PATTERN, referenceForCategory } from "@/lib/invoice-sequence"
 import { clearInvoiceReadCache } from "@/lib/invoice-read-cache"
+import { withoutPayments } from "@/lib/invoice-row"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -31,7 +32,7 @@ const patchSchema = z.object({
   projectCategory: z.enum(["fyp", "side", "research", ""]).optional(),
 })
 
-export const GET = withAdmin<{ id: string }>(async ({ db, params }) => {
+export const GET = withAdmin<{ id: string }>(async ({ db, params, profile }) => {
   try {
     const { id } = params
     if (!UUID.test(id)) return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
@@ -39,7 +40,8 @@ export const GET = withAdmin<{ id: string }>(async ({ db, params }) => {
 
     const { data, error } = await supabase.from(INVOICES_TABLE).select("*").eq("id", id).single()
     if (error) return NextResponse.json({ error: "Invoice not found", details: error.message }, { status: 404 })
-    return NextResponse.json({ success: true, invoice: data })
+    const body = { success: true, invoice: data }
+    return NextResponse.json(profile.role === "owner" ? body : withoutPayments(body)) // staff: no payment records
   } catch (error: any) {
     return NextResponse.json({ error: "Internal server error", details: error?.message || "Unknown error" }, { status: 500 })
   }
@@ -142,7 +144,8 @@ export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, use
     if (error) return NextResponse.json({ error: "Failed to update invoice", details: error.message }, { status: 500 })
     await audit(patch.paymentEntry ? "DOCUMENT_PAYMENT_RECORDED" : patch.removePaymentRecordId ? "DOCUMENT_PAYMENT_REMOVED" : patch.confirmed !== undefined ? (patch.confirmed ? "DOCUMENT_CONFIRMED" : "DOCUMENT_UNCONFIRMED") : "DOCUMENT_UPDATED", { resourceType: "invoice", resourceId: id, number: data?.invoice_number, fields: Object.keys(patch), ...(patch.paymentEntry ? { amount: patch.paymentEntry.amount } : {}) })
     clearInvoiceReadCache()
-    return NextResponse.json({ success: true, invoice: data })
+    const body = { success: true, invoice: data }
+    return NextResponse.json(profile.role === "owner" ? body : withoutPayments(body)) // staff: no payment records
   } catch (error: any) {
     return NextResponse.json({ error: "Internal server error", details: error?.message || "Unknown error" }, { status: 500 })
   }

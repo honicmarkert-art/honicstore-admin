@@ -59,3 +59,24 @@ export function withSlimPayload<T extends Record<string, any>>(row: T): T & { pa
     },
   }
 }
+
+/**
+ * Staff never see payment history: take the payment records (and paid / still-due totals) out of what the
+ * invoice APIs send them. Saving never depends on these (payments live in document_payments).
+ */
+export function withoutPayments<T>(value: T): T {
+  const strip = (row: any) => {
+    if (!row || typeof row !== "object") return row
+    const out = { ...row }
+    delete out.payments
+    if (out.payload && typeof out.payload === "object") { out.payload = { ...out.payload }; delete out.payload.payments }
+    return out
+  }
+  const v: any = value
+  if (!v || typeof v !== "object") return value
+  const out: any = { ...v }
+  if (out.invoice) out.invoice = strip(out.invoice)
+  if (Array.isArray(out.invoices)) out.invoices = out.invoices.map(strip)
+  if (out.summary && typeof out.summary === "object") { out.summary = { ...out.summary }; delete out.summary.totalPaid; delete out.summary.totalDue }
+  return out
+}

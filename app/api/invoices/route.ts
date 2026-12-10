@@ -3,7 +3,7 @@ import { withAdmin } from "@/lib/route"
 import { parseProjectYear, projectYearOrFilter, recordInProjectYear } from "@/lib/project-year"
 import { DOCUMENT_NUMBER_PATTERN, generateNextInvoiceNumber, nextReferences, referenceForCategory } from "@/lib/invoice-sequence"
 import { clearInvoiceReadCache, invoiceCacheKey, readInvoiceCache, writeInvoiceCache } from "@/lib/invoice-read-cache"
-import { LIST_INVOICE_SELECT, withSlimPayload } from "@/lib/invoice-row"
+import { LIST_INVOICE_SELECT, withSlimPayload, withoutPayments } from "@/lib/invoice-row"
 import { z } from "zod"
 
 export const dynamic = "force-dynamic"
@@ -27,7 +27,8 @@ const saveInvoiceSchema = z.object({
     .default({ subtotal: 0, taxAmount: 0, grandTotal: 0 }),
 })
 
-export const POST = withAdmin(async ({ request, user, db, audit }) => {
+export const POST = withAdmin(async ({ request, user, profile, db, audit }) => {
+  const reply = (body: unknown) => NextResponse.json(profile.role === "owner" ? body : withoutPayments(body))
   try {
 
     const supabase = db
@@ -98,7 +99,7 @@ export const POST = withAdmin(async ({ request, user, db, audit }) => {
       }
     await audit("DOCUMENT_UPDATED", { resourceType: "invoice", resourceId: invoice.invoiceId, number: fixedInvoiceNumber, client: clientName, ...(fixedInvoiceNumber !== existing.invoice_number ? { previousNumber: existing.invoice_number } : {}) })
     clearInvoiceReadCache()
-    return NextResponse.json({ success: true, invoice: updateResult.data })
+    return reply({ success: true, invoice: updateResult.data })
   }
 
     const documentKind = String(body?.documentKind || "invoice")
@@ -153,7 +154,7 @@ export const POST = withAdmin(async ({ request, user, db, audit }) => {
 
     await audit("DOCUMENT_CREATED", { resourceType: "invoice", resourceId: insertResult.data.id, number: insertResult.data.invoice_number, kind: documentKind, client: clientName })
     clearInvoiceReadCache()
-    return NextResponse.json({ success: true, invoice: insertResult.data })
+    return reply({ success: true, invoice: insertResult.data })
   } catch (error: any) {
     return NextResponse.json(
       { error: "Internal server error", details: error?.message || "Unknown error" },
@@ -162,7 +163,9 @@ export const POST = withAdmin(async ({ request, user, db, audit }) => {
   }
 })
 
-export const GET = withAdmin(async ({ request, db }) => {
+export const GET = withAdmin(async ({ request, db, profile }) => {
+  // staff never get payment records or paid totals (owners only)
+  const reply = (body: unknown) => NextResponse.json(profile.role === "owner" ? body : withoutPayments(body))
   try {
 
     const supabase = db
@@ -197,11 +200,11 @@ export const GET = withAdmin(async ({ request, db }) => {
       if (error) {
         return NextResponse.json({ error: "Failed to fetch source document", details: error.message }, { status: 500 })
       }
-      return NextResponse.json({ success: true, invoice: data || null })
+      return reply({ success: true, invoice: data || null })
     }
 
     const cachedList = readInvoiceCache<Record<string, unknown>>(invoiceCacheKey(request.nextUrl))
-    if (cachedList) return NextResponse.json(cachedList)
+    if (cachedList) return reply(cachedList)
 
     const q = String(request.nextUrl.searchParams.get("clientName") || "").trim()
     const scope = request.nextUrl.searchParams.get("scope") === "project" ? "project" : "main"
@@ -314,7 +317,7 @@ export const GET = withAdmin(async ({ request, db }) => {
       },
     }
     writeInvoiceCache(invoiceCacheKey(request.nextUrl), body)
-    return NextResponse.json(body)
+    return reply(body)
   } catch (error: any) {
     return NextResponse.json(
       { error: "Internal server error", details: error?.message || "Unknown error" },
