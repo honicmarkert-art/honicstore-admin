@@ -24,7 +24,7 @@ type Overview = {
   invoicesOwed: { count: number; amount: number }
   projectInvoicesOwed: { count: number; amount: number }
   days: { date: string; revenue: number; orders: number }[]
-  recent: { id: string; orderNumber: string; createdAt: string; total: number; paymentStatus: string; status: string; confirmed: boolean; customer: string }[]
+  recent: { id: string; orderNumber: string; createdAt: string; total: number | null; paymentStatus: string; status: string; confirmed: boolean; customer: string }[]
 }
 
 

@@ -1,4 +1,5 @@
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
+import { blankMoney } from '@/lib/hide-money'
 import { sendOrderCancellationEmail } from '@/lib/user-email-service'
 import { adjustOrderStock } from '@/lib/paid-order'
 import { logger } from '@/lib/logger'
@@ -12,7 +13,8 @@ type P = { id: string }
 const uuid = /^[0-9a-f-]{36}$/i
 
 /** GET /api/orders/[id] -> everything about one order. */
-export const GET = withAdmin<P>(async ({ db, params }) => {
+export const GET = withAdmin<P>(async ({ db, params, profile }) => {
+  const staff = profile.role !== 'owner' // staff never see money amounts (lib/hide-money.ts)
   if (!uuid.test(params.id)) return adminError('Order not found', 404)
   const { data: o } = await db.from('orders').select('*').eq('id', params.id).maybeSingle()
   if (!o) return adminError('Order not found', 404)
@@ -27,7 +29,8 @@ export const GET = withAdmin<P>(async ({ db, params }) => {
   if (o.user_id) { try { accountEmail = (await db.auth.admin.getUserById(o.user_id)).data.user?.email || null } catch { /* ignore */ } }
   const phone = String((o.shipping_address as { phone?: string } | null)?.phone || '').replace(/\D/g, '')
   const wa = phone ? (await db.from('whatsapp_contacts').select('updates_opt_in, marketing_opt_in').eq('phone', phone.startsWith('255') ? phone : `255${phone.replace(/^0/, '')}`).maybeSingle()).data : null
-  return adminJson({ order: o, items: items.data || [], confirmed: conf.data, confirmedItems: confItems, history: history.data || [], messages: notes.data || [], accountEmail, whatsapp: wa })
+  const body = { order: o, items: items.data || [], confirmed: conf.data, confirmedItems: confItems, history: history.data || [], messages: notes.data || [], accountEmail, whatsapp: wa }
+  return adminJson(staff ? blankMoney(body) : body)
 })
 
 const Action = z.discriminatedUnion('action', [

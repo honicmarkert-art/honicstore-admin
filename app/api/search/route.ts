@@ -1,4 +1,5 @@
 import { withAdmin, adminJson } from '@/lib/route'
+import { blankMoney } from '@/lib/hide-money'
 import { editorHref, KIND_LABEL, isKind, type DocScope } from '@/lib/documents'
 
 export const dynamic = 'force-dynamic'
@@ -10,7 +11,8 @@ type Hit = { type: 'order' | 'customer' | 'seller' | 'product' | 'document'; tit
  * GET /api/search?q= -> up to 6 matches each of orders (number, customer name, phone, email),
  * people (name, email, phone), products (name, SKU, ID) and documents (number, client).
  */
-export const GET = withAdmin(async ({ db, request }) => {
+export const GET = withAdmin(async ({ db, request, profile }) => {
+  const staff = profile.role !== 'owner' // staff never see money amounts (lib/hide-money.ts)
   const raw = (request.nextUrl.searchParams.get('q') || '').trim().slice(0, 60)
   // characters that would change the PostgREST filter are removed; % and _ are literal-escaped away
   const q = raw.replace(/[%_,()*:"'\\]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -38,7 +40,7 @@ export const GET = withAdmin(async ({ db, request }) => {
   const hits: Hit[] = [
     ...(orders.data || []).map((o) => {
       const a = (o.shipping_address || {}) as { fullName?: string; phone?: string }
-      return { type: 'order' as const, title: `Order ${o.order_number}`, sub: [a.fullName, a.phone, tsh(o.total_amount), o.payment_status === 'paid' ? 'paid' : o.payment_status].filter(Boolean).join(' · '), href: `/orders/${o.id}` }
+      return { type: 'order' as const, title: `Order ${o.order_number}`, sub: [a.fullName, a.phone, staff ? '' : tsh(o.total_amount), o.payment_status === 'paid' ? 'paid' : o.payment_status].filter(Boolean).join(' · '), href: `/orders/${o.id}` }
     }),
     ...(people.data || []).map((p) => (p.is_supplier
       ? { type: 'seller' as const, title: p.company_name || p.full_name || 'Seller', sub: [p.email, p.phone].filter(Boolean).join(' · '), href: `/sellers?q=${encodeURIComponent(p.email || p.company_name || '')}` }

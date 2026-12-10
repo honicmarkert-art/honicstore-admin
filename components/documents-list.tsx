@@ -108,6 +108,9 @@ function Segmented<T extends string>({ value, onChange, items, label }: { value:
 /** The summary cards for the open tab: each type shows only what belongs to it. */
 function SummaryCards({ kinds, kind, s, onKind }: { kinds: DocKind[]; kind: Kind; s: Summary | undefined; onKind: (k: Kind) => void }) {
   const v = (x: React.ReactNode) => (s ? x : '…')
+  // staff never see money totals (the API sends them none): show a dash
+  const owner = useIsOwner()
+  const money = (n: number) => (owner ? tsh(n) : '—')
   const extra = s ? `${s.hidden} hidden · ${s.void} void` : ''
   if (kind === 'all') {
     return (
@@ -132,12 +135,12 @@ function SummaryCards({ kinds, kind, s, onKind }: { kinds: DocKind[]; kind: Kind
     const c = s?.confirmation
     return (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
-        <Stat label="Invoiced" value={v(tsh(s?.total || 0))} hint={s ? `${s.count} invoices · ${s.clients} clients` : ''} icon={<Wallet className="h-4 w-4" />} />
-        <Stat label="Confirmed" value={v(tsh(c?.confirmed || 0))} hint={c ? `${c.confirmedCount} confirmed by the client` : ''} tone="emerald" icon={<BadgeCheck className="h-4 w-4" />} />
-        <Stat label="Prepared" value={v(tsh(c?.prepared || 0))} hint={c ? `${c.preparedCount} waiting for confirmation` : ''} tone="sky" icon={<CircleDashed className="h-4 w-4" />} />
-        <Stat label="Paid" value={v(tsh(s?.paid || 0))} hint={i ? `${i.paidCount} fully paid · ${i.partCount} part paid` : ''} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} />
-        <Stat label="Still owed" value={v(tsh(s?.due || 0))} hint={i ? `${i.unpaidCount + i.partCount} invoices` : ''} tone="orange" icon={<Wallet className="h-4 w-4" />} />
-        <Stat label="Overdue" value={v(tsh(i?.overdue || 0))} hint={i ? `${i.overdueCount} past the due date` : ''} tone="red" icon={<AlarmClock className="h-4 w-4" />} />
+        <Stat label="Invoiced" value={v(money(s?.total || 0))} hint={s ? `${s.count} invoices · ${s.clients} clients` : ''} icon={<Wallet className="h-4 w-4" />} />
+        <Stat label="Confirmed" value={v(money(c?.confirmed || 0))} hint={c ? `${c.confirmedCount} confirmed by the client` : ''} tone="emerald" icon={<BadgeCheck className="h-4 w-4" />} />
+        <Stat label="Prepared" value={v(money(c?.prepared || 0))} hint={c ? `${c.preparedCount} waiting for confirmation` : ''} tone="sky" icon={<CircleDashed className="h-4 w-4" />} />
+        <Stat label="Paid" value={v(money(s?.paid || 0))} hint={i ? `${i.paidCount} fully paid · ${i.partCount} part paid` : ''} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} />
+        <Stat label="Still owed" value={v(money(s?.due || 0))} hint={i ? `${i.unpaidCount + i.partCount} invoices` : ''} tone="orange" icon={<Wallet className="h-4 w-4" />} />
+        <Stat label="Overdue" value={v(money(i?.overdue || 0))} hint={i ? `${i.overdueCount} past the due date` : ''} tone="red" icon={<AlarmClock className="h-4 w-4" />} />
       </div>
     )
   }
@@ -145,10 +148,10 @@ function SummaryCards({ kinds, kind, s, onKind }: { kinds: DocKind[]; kind: Kind
     const q = s?.quotations
     return (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Quoted" value={v(tsh(q?.total || 0))} hint={s ? `${s.count} quotations · ${s.clients} clients` : ''} icon={<ClipboardList className="h-4 w-4" />} />
-        <Stat label="Still valid" value={v(tsh(q?.valid || 0))} hint={q ? `${q.validCount} quotations` : ''} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} />
+        <Stat label="Quoted" value={v(money(q?.total || 0))} hint={s ? `${s.count} quotations · ${s.clients} clients` : ''} icon={<ClipboardList className="h-4 w-4" />} />
+        <Stat label="Still valid" value={v(money(q?.valid || 0))} hint={q ? `${q.validCount} quotations` : ''} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} />
         <Stat label="Expiring in 7 days" value={v(q?.expiringSoon ?? 0)} hint="Follow up with the client" tone="orange" icon={<AlarmClock className="h-4 w-4" />} />
-        <Stat label="Expired" value={v(tsh(q?.expired || 0))} hint={q ? `${q.expiredCount} quotations` : ''} tone="red" icon={<Ban className="h-4 w-4" />} />
+        <Stat label="Expired" value={v(money(q?.expired || 0))} hint={q ? `${q.expiredCount} quotations` : ''} tone="red" icon={<Ban className="h-4 w-4" />} />
       </div>
     )
   }
@@ -157,7 +160,7 @@ function SummaryCards({ kinds, kind, s, onKind }: { kinds: DocKind[]; kind: Kind
     return (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Delivery notes" value={v(s?.count ?? 0)} hint={extra} icon={<Truck className="h-4 w-4" />} />
-        <Stat label="Goods value" value={v(tsh(d?.total || 0))} tone="sky" icon={<Wallet className="h-4 w-4" />} />
+        <Stat label="Goods value" value={v(money(d?.total || 0))} tone="sky" icon={<Wallet className="h-4 w-4" />} />
         <Stat label="Pieces delivered" value={v((d?.pieces || 0).toLocaleString())} hint={d ? `${d.lines} item lines` : ''} tone="emerald" icon={<Package className="h-4 w-4" />} />
         <Stat label="Clients" value={v(s?.clients ?? 0)} icon={<Users className="h-4 w-4" />} />
       </div>

@@ -145,12 +145,14 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                 )
               })}
             </ul>
+            {o.total_amount != null && ( // staff get no amounts (lib/hide-money.ts)
             <dl className="space-y-1.5 border-t border-slate-100 px-5 py-4 text-sm">
               <div className="flex justify-between"><dt className="text-slate-500">Items</dt><dd className="tabular-nums">{tsh(subtotal)}</dd></div>
               <div className="flex justify-between"><dt className="text-slate-500">{pickup ? 'Pickup / mobile money minimum' : 'Delivery'}</dt><dd className="tabular-nums">{tsh(Math.max(0, Number(o.total_amount) - subtotal))}</dd></div>
               {o.promotion_code && <div className="flex justify-between"><dt className="text-slate-500">Coupon</dt><dd className="font-mono">{o.promotion_code}</dd></div>}
               <div className="flex justify-between border-t border-slate-100 pt-2 text-base font-black"><dt>Total</dt><dd className="tabular-nums">{tsh(o.total_amount)}</dd></div>
             </dl>
+            )}
           </Card>
 
           {o.import_freight_status && (

@@ -1,4 +1,5 @@
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
+import { blankMoney } from '@/lib/hide-money'
 import { loadProjects } from '@/lib/projects-server'
 import { referenceForCategory } from '@/lib/invoice-sequence'
 import { clearInvoiceReadCache } from '@/lib/invoice-read-cache'
@@ -11,10 +12,11 @@ type P = { id: string }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** GET /api/projects/[id] -> the project, its money, documents and cost lines. */
-export const GET = withAdmin<P>(async ({ db, params }) => {
+export const GET = withAdmin<P>(async ({ db, params, profile }) => {
+  const staff = profile.role !== 'owner' // staff never see money amounts (lib/hide-money.ts)
   if (!UUID.test(params.id)) return adminError('Project not found', 404)
   const [p] = await loadProjects(db, { id: params.id })
-  return p ? adminJson({ project: p }) : adminError('Project not found', 404)
+  return p ? adminJson({ project: staff ? blankMoney(p) : p }) : adminError('Project not found', 404)
 })
 
 /** PATCH /api/projects/[id] -> details / stage. A category change also updates its invoices' reference. */

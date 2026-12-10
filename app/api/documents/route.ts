@@ -1,4 +1,5 @@
 import { withAdmin, adminJson, adminError } from '@/lib/route'
+import { blankMoney } from '@/lib/hide-money'
 import { isKind } from '@/lib/documents'
 import { inProjectYear } from '@/lib/project-year'
 
@@ -24,11 +25,13 @@ function itemList(v: unknown): Item[] {
   return []
 }
 const today = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10) // Tanzania date
-export const GET = withAdmin(async ({ db, request }) => {
+export const GET = withAdmin(async ({ db, request, profile }) => {
+  const staff = profile.role !== 'owner' // staff never see money amounts (lib/hide-money.ts)
   const sp = request.nextUrl.searchParams
   const kind = sp.get('kind')
   const scope = sp.get('scope') === 'project' ? 'project' : sp.get('scope') === 'main' ? 'main' : 'all'
-  const status = (['owed', 'paid', 'valid', 'expired', 'hidden', 'void'] as const).find((s) => s === sp.get('status')) || 'all'
+  // staff cannot filter by paid / owed (that would show who still owes money)
+  const status = (['owed', 'paid', 'valid', 'expired', 'hidden', 'void'] as const).find((s) => s === sp.get('status') && !(staff && (s === 'owed' || s === 'paid'))) || 'all'
   const confirm = sp.get('confirm') === 'confirmed' ? 'confirmed' : sp.get('confirm') === 'prepared' ? 'prepared' : 'all'
   const q = (sp.get('q') || '').trim().slice(0, 80)
   const year = /^\d{4}$/.test(sp.get('year') || '') ? Number(sp.get('year')) : null
@@ -145,5 +148,7 @@ export const GET = withAdmin(async ({ db, request }) => {
     : status === 'expired' ? counted.filter((r) => r.document_kind === 'quotation' && r.expired)
     : withMoney.filter((r) => !r.is_void && !r.is_hidden)
   const total = rows.length
-  return adminJson({ documents: rows.slice((page - 1) * PAGE, page * PAGE), total, page, pageSize: PAGE, summary })
+  const pageRows = rows.slice((page - 1) * PAGE, page * PAGE)
+  // staff keep each document's own total (they make documents) but never paid / owed amounts or the money summary
+  return adminJson({ documents: staff ? blankMoney(pageRows, ['total', 'grand_total', 'tax_amount', 'subtotal']) : pageRows, total, page, pageSize: PAGE, summary: staff ? blankMoney(summary) : summary })
 })

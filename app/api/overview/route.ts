@@ -96,6 +96,6 @@ export const GET = withAdmin(async ({ db, profile }) => {
     invoicesOwed: owedSum(false),
     projectInvoicesOwed: owedSum(true),
     days: owner ? days : [],
-    recent: list.slice(0, 8).map((o) => ({ id: o.id, orderNumber: o.order_number, createdAt: o.created_at, total: Number(o.total_amount) || 0, paymentStatus: o.payment_status, status: o.status, confirmed: confirmedIds.has(o.id), customer: (o.shipping_address as { fullName?: string } | null)?.fullName || '' })),
+    recent: list.slice(0, 8).map((o) => ({ id: o.id, orderNumber: o.order_number, createdAt: o.created_at, total: owner ? Number(o.total_amount) || 0 : null, paymentStatus: o.payment_status, status: o.status, confirmed: confirmedIds.has(o.id), customer: (o.shipping_address as { fullName?: string } | null)?.fullName || '' })),
   })
 })

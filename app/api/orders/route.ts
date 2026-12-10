@@ -1,4 +1,5 @@
 import { withAdmin, adminJson } from '@/lib/route'
+import { blankMoney } from '@/lib/hide-money'
 import { tzDay } from '@/lib/shop-counter'
 
 export const dynamic = 'force-dynamic'
@@ -10,7 +11,8 @@ export const runtime = 'nodejs'
  */
 const PAGE = 30
 
-export const GET = withAdmin(async ({ db, request }) => {
+export const GET = withAdmin(async ({ db, request, profile }) => {
+  const staff = profile.role !== 'owner' // staff never see money amounts (lib/hide-money.ts)
   const sp = request.nextUrl.searchParams
   const view = sp.get('view') || 'all'
   const q = (sp.get('q') || '').trim()
@@ -75,5 +77,6 @@ export const GET = withAdmin(async ({ db, request }) => {
   ])
   const items = new Map<string, { name: string; quantity: number }[]>()
   for (const i of [...(a.data || []).map((x) => ({ id: x.order_id, ...x })), ...(b.data || []).map((x) => ({ id: x.sale_id, ...x }))]) items.set(i.id, [...(items.get(i.id) || []), { name: i.product_name || 'Product', quantity: i.quantity }])
-  return adminJson({ orders: shown.map((r) => ({ ...r, items: items.get(r.id) || [] })), total: filtered.length, page, pageSize: PAGE, counts })
+  const list = shown.map((r) => ({ ...r, items: items.get(r.id) || [] }))
+  return adminJson({ orders: staff ? blankMoney(list) : list, total: filtered.length, page, pageSize: PAGE, counts })
 })

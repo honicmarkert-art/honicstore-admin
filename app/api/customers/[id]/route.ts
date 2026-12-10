@@ -1,4 +1,5 @@
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
+import { blankMoney } from '@/lib/hide-money'
 import { z } from '@/lib/zod'
 
 export const dynamic = 'force-dynamic'
@@ -8,7 +9,8 @@ type P = { id: string }
 const uuid = /^[0-9a-f-]{36}$/i
 
 /** GET /api/customers/[id] -> profile, orders, consent. */
-export const GET = withAdmin<P>(async ({ db, params }) => {
+export const GET = withAdmin<P>(async ({ db, params, profile }) => {
+  const staff = profile.role !== 'owner' // staff never see money amounts (lib/hide-money.ts)
   if (!uuid.test(params.id)) return adminError('Not found', 404)
   const { data: p } = await db.from('profiles').select('id, full_name, email, phone, is_active, is_admin, is_supplier, created_at').eq('id', params.id).maybeSingle()
   if (!p) return adminError('Not found', 404)
@@ -19,7 +21,7 @@ export const GET = withAdmin<P>(async ({ db, params }) => {
   ])
   const u = auth.data.user
   return adminJson({
-    customer: p, orders: orders || [],
+    customer: p, orders: staff ? blankMoney(orders || []) : orders || [],
     account: u ? { lastSignIn: u.last_sign_in_at, emailConfirmed: !!u.email_confirmed_at, provider: u.app_metadata?.provider || 'email', banned: !!(u as { banned_until?: string }).banned_until && new Date((u as { banned_until?: string }).banned_until!).getTime() > Date.now() } : null,
     newsletter: news ? (news.status === 'active' && news.confirmed_at ? 'subscribed' : news.status) : 'no',
   })

@@ -8,7 +8,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react'
 
-export const tsh = (n: number | null | undefined) => `TSh ${Math.round(Number(n) || 0).toLocaleString('en-US')}`
+/** Money for the screens; null / undefined (an amount staff may not see, see lib/hide-money.ts) shows "—". */
+export const tsh = (n: number | null | undefined) => (n == null ? '—' : `TSh ${Math.round(Number(n) || 0).toLocaleString('en-US')}`)
 export const when = (iso?: string | null, time = true) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', ...(time ? { hour: '2-digit', minute: '2-digit' } : {}) }) : '—')
 export const ago = (iso?: string | null) => {
   if (!iso) return '—'

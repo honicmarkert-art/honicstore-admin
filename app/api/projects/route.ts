@@ -1,4 +1,5 @@
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
+import { blankMoney } from '@/lib/hide-money'
 import { loadProjects } from '@/lib/projects-server'
 import { CATEGORIES, OPEN_STAGES, PHASE_LABEL, STAGES } from '@/lib/projects'
 import { ProjectInput, clean } from '@/lib/project-input'
@@ -11,12 +12,14 @@ export const runtime = 'nodejs'
  *  list:     every project with its money (filters are applied on the page, the list is small)
  *  overview: totals, stages, categories, payment plan, what needs attention and recent costs
  */
-export const GET = withAdmin(async ({ db, request }) => {
+export const GET = withAdmin(async ({ db, request, profile }) => {
+  const staff = profile.role !== 'owner' // staff never see money amounts (lib/hide-money.ts)
+  const reply = (body: Record<string, unknown>) => adminJson(staff ? blankMoney(body) : body)
   const sp = request.nextUrl.searchParams
   const year = /^\d{4}$/.test(sp.get('year') || '') ? Number(sp.get('year')) : null
   const rows = await loadProjects(db, { year })
   const slim = rows.map(({ documents, costs, ...p }) => ({ ...p, documentCount: documents.length, costCount: costs.length }))
-  if (sp.get('view') !== 'overview') return adminJson({ projects: slim })
+  if (sp.get('view') !== 'overview') return reply({ projects: slim })
 
   const live = rows.filter((p) => p.stage !== 'cancelled')
   const sum = (f: (p: (typeof rows)[number]) => number, list = live) => list.reduce((a, p) => a + f(p), 0)
@@ -26,7 +29,7 @@ export const GET = withAdmin(async ({ db, request }) => {
   const phases = plan.map((amount, i) => { const paid = Math.max(0, Math.min(amount, left)); left -= paid; return { phase: i + 1, label: PHASE_LABEL[i], amount, paid, due: amount - paid } })
   const pick = (p: (typeof rows)[number]) => ({ id: p.id, client: p.client_name, title: p.title, stage: p.stage, due: p.due_date, owed: p.money.owed, spent: p.money.spentTotal, invoiced: p.money.invoiced })
 
-  return adminJson({
+  return reply({
     totals: {
       projects: live.length, open: live.filter((p) => OPEN_STAGES.includes(p.stage)).length,
       invoiced: sum((p) => p.money.invoiced), received: sum((p) => p.money.received), owed: sum((p) => p.money.owed),
