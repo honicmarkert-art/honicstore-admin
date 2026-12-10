@@ -127,7 +127,9 @@ export function ProductForm({ id, initial, variants = 0 }: { id?: number; initia
     void _vi; void _ce; void _tc
     return {
       ...rest, specifications, brand: p.brand || null, model: p.model || null, sku: p.sku || null, description: p.description || null, original_price: p.original_price || null,
-      video: p.video?.trim() || null, view360: p.view360?.trim() || null, ...(id && slug ? { slug } : {}),
+      video: p.video?.trim() || null, view360: p.view360?.trim() || null,
+      // send the web address only when it was changed: many imported products have older, longer addresses that still work
+      ...(id && slug && slug !== (initial?.slug || null) ? { slug } : {}),
       ...(owner ? { cost_price: cost_price ?? null } : {}),
       ...(hadExtraPhotos ? { variant_images: [] } : {}), // now part of the gallery above
     }
