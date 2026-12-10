@@ -27,6 +27,7 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/system(\/|$)/ },
   { path: /^\/api\/admins(\/|$)/ },
   { path: /^\/api\/reports(\/|$)/ },
+  { path: /^\/api\/project-finance(\/|$)/ }, // project finance portal: ledger, budgets, reports
   { path: /^\/api\/shop-money$/ }, // profit and cash flow
   { path: /^\/api\/shop-money\/(stock|costs)(\/|$)/ },
   { path: /^\/api\/shop-money\/expenses\/[^/]+$/, methods: ['DELETE'] }, // cancel an expense (staff may add them)
@@ -38,7 +39,7 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/invoices\/[^/]+$/, methods: ['DELETE'] }, // void a document
 ]
 
-const OWNER_PAGES = [/^\/payouts(\/|$)/, /^\/plans(\/|$)/, /^\/coupons(\/|$)/, /^\/email(\/|$)/, /^\/whatsapp(\/|$)/, /^\/security(\/|$)/, /^\/system(\/|$)/, /^\/admins(\/|$)/, /^\/reports(\/|$)/, /^\/shop-money\/?$/, /^\/shop-money\/(stock|costs)(\/|$)/,
+const OWNER_PAGES = [/^\/payouts(\/|$)/, /^\/plans(\/|$)/, /^\/coupons(\/|$)/, /^\/email(\/|$)/, /^\/whatsapp(\/|$)/, /^\/security(\/|$)/, /^\/system(\/|$)/, /^\/admins(\/|$)/, /^\/reports(\/|$)/, /^\/project-finance(\/|$)/, /^\/shop-money\/?$/, /^\/shop-money\/(stock|costs)(\/|$)/,
   /^\/invoices\/list\/[^/]+/, /^\/projects\/invoices\/list\/[^/]+/] // sales history and invoice payments
 
 export function ownerOnlyApi(pathname: string, method: string) {

@@ -35,7 +35,7 @@ export const GET = withAdmin(async ({ db, request, profile }) => {
       invoiced: sum((p) => p.money.invoiced), received: sum((p) => p.money.received), owed: sum((p) => p.money.owed),
       spent: sum((p) => p.money.spentTotal), margin: sum((p) => p.money.margin), cash: sum((p) => p.money.cash),
       planned: { component: sum((p) => p.money.planned.component), prototype: sum((p) => p.money.planned.prototype), service: sum((p) => p.money.planned.service) },
-      spentBy: { component: sum((p) => p.money.spent.component), prototype: sum((p) => p.money.spent.prototype), service: sum((p) => p.money.spent.service), other: sum((p) => p.money.spent.other) },
+      spentBy: { component: sum((p) => p.money.spent.component), prototype: sum((p) => p.money.spent.prototype), service: sum((p) => p.money.spent.service), people: sum((p) => p.money.spent.people), other: sum((p) => p.money.spent.other) },
     },
     stages: STAGES.map((s) => ({ stage: s, count: rows.filter((p) => p.stage === s).length })),
     categories: [...CATEGORIES, null].map((c) => {

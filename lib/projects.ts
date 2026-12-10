@@ -17,9 +17,15 @@ export const CATEGORIES = ['fyp', 'side', 'research'] as const
 export type Category = (typeof CATEGORIES)[number]
 export const CATEGORY_LABEL: Record<Category, string> = { fyp: 'FYP', side: 'Side project', research: 'Research' }
 
-export const COST_KINDS = ['component', 'prototype', 'service', 'other'] as const
+export const COST_KINDS = ['component', 'prototype', 'service', 'people', 'other'] as const
 export type CostKind = (typeof COST_KINDS)[number]
-export const COST_LABEL: Record<CostKind, string> = { component: 'Components', prototype: 'Prototype', service: 'Service', other: 'Other' }
+export const COST_LABEL: Record<CostKind, string> = { component: 'Components', prototype: 'Prototype', service: 'Service', people: 'People paid', other: 'Other' }
+
+/** How money for a project cost was paid out. */
+export const PAID_VIA = ['cash', 'mobile_money', 'bank', 'card', 'other'] as const
+export type PaidVia = (typeof PAID_VIA)[number]
+export const PAID_VIA_LABEL: Record<PaidVia, string> = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank', card: 'Card', other: 'Other' }
+export const noCosts = (): Record<CostKind, number> => ({ component: 0, prototype: 0, service: 0, people: 0, other: 0 })
 
 const money = (v: unknown) => { const n = Number(String(v ?? '').replace(/[^0-9.-]/g, '')); return Number.isFinite(n) ? n : 0 }
 const example = (v: unknown) => /^\s*e\.g\./i.test(String(v ?? ''))

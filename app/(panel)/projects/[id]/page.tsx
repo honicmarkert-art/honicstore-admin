@@ -28,7 +28,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const { data, error, reload } = useAdmin<{ project: Project }>(/^[0-9a-f-]{36}$/i.test(id) ? `/api/projects/${id}` : null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [cost, setCost] = useState({ kind: 'component' as CostKind, amount: '', spent_on: today(), note: '' })
+  const [cost, setCost] = useState({ kind: 'component' as CostKind, amount: '', spent_on: today(), note: '', payee: '' })
   const p = data?.project
 
   const run = async (key: string, fn: () => Promise<unknown>, ok: string) => {
@@ -41,7 +41,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
   const setStage = (s: Stage) => run(`stage-${s}`, () => send(`/api/projects/${p.id}`, 'PATCH', { stage: s }), `Stage: ${STAGE_LABEL[s]}.`)
   const addCost = async () => {
     const amount = Number(cost.amount.replace(/[^0-9.]/g, ''))
-    if (await run('cost', () => send(`/api/projects/${p.id}/costs`, 'POST', { ...cost, amount }), `${COST_LABEL[cost.kind]} cost of ${tsh(amount)} recorded.`)) setCost((c) => ({ ...c, amount: '', note: '' }))
+    if (await run('cost', () => send(`/api/projects/${p.id}/costs`, 'POST', { ...cost, amount, payee: cost.kind === 'people' ? cost.payee : '' }), `${COST_LABEL[cost.kind]} cost of ${tsh(amount)} recorded.`)) setCost((c) => ({ ...c, amount: '', note: '', payee: '' }))
   }
 
   return (
@@ -95,9 +95,10 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
               <Field label="Amount (TSh)"><input className={input} inputMode="numeric" value={cost.amount} onChange={(e) => setCost((c) => ({ ...c, amount: e.target.value.replace(/[^0-9]/g, '') }))} placeholder="25000" /></Field>
               <Field label="Date"><input type="date" className={input} value={cost.spent_on} max={today()} onChange={(e) => setCost((c) => ({ ...c, spent_on: e.target.value }))} /></Field>
             </div>
+            {cost.kind === 'people' && <div className="mt-2"><Field label="Who was paid"><input className={input} value={cost.payee} maxLength={160} placeholder="e.g. the technician or partner" onChange={(e) => setCost((c) => ({ ...c, payee: e.target.value }))} /></Field></div>}
             <div className="mt-2 flex gap-2">
               <input className={input} value={cost.note} maxLength={300} placeholder="What was bought / done (e.g. 2 relays + sensor from Kariakoo)" onChange={(e) => setCost((c) => ({ ...c, note: e.target.value }))} />
-              <Btn variant="primary" busy={busy === 'cost'} disabled={!Number(cost.amount)} onClick={addCost}>Add</Btn>
+              <Btn variant="primary" busy={busy === 'cost'} disabled={!Number(cost.amount) || (cost.kind === 'people' && !cost.payee.trim())} onClick={addCost}>Add</Btn>
             </div>
             {p.costs.length === 0 ? <p className="mt-4 text-sm text-slate-500">No costs yet. Record each purchase or job here to see the real margin.</p> : (
               <ul className="mt-4 divide-y divide-slate-100">
