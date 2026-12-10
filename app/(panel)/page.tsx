@@ -30,7 +30,8 @@ type Overview = {
 
 function OverviewInner() {
   const { data, loading, error, reload } = useAdmin<Overview>('/api/overview')
-  const denied = useSearchParams().get('denied') === 'owner'
+  const deniedFor = useSearchParams().get('denied')
+  const denied = deniedFor === 'owner'
   const money = data ? data.money : true
   const max = Math.max(1, ...(data?.days.map((d) => d.revenue) || [0]))
   // most urgent first: money customers paid, then money Honic owes, then stock and follow-ups
@@ -76,6 +77,7 @@ function OverviewInner() {
       </PageHeader>
       {error && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {denied && <div className="mb-4"><Notice tone="info">That page is for owners only. Ask an owner if you need something there.</Notice></div>}
+      {deniedFor === 'documents' && <div className="mb-4"><Notice tone="info">Documents are not switched on for your account. Ask an owner to allow them on the Admin team page.</Notice></div>}
       {todoCard}
 
       {money && <>

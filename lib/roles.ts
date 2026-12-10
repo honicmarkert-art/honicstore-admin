@@ -4,9 +4,11 @@
  *   staff: day-to-day work: orders (not recording refunds), products, categories, reviews, offers,
  *          customers, viewing sellers, ads, documents and Honic Projects (not voiding)
  * Owner-only: money going out (payouts, refunds), seller plans and approvals, coupons, campaigns,
- * seller ID documents, security, system, the admin team, reports and money history (shop sales and
- * cash counts, the expenses list, invoice payments, sales figures). Staff may still sell at the counter,
- * add an expense and make documents.
+ * seller ID documents, security, system, the admin team, reports and money history (invoice payments,
+ * sales figures, past days of shop sales). Staff sell at the counter, see today's shop sales and cash
+ * count, and see and add expenses (all days; only owners cancel them).
+ * Documents (invoices, quotations, delivery notes, technical reports, agreements): owners always; staff
+ * only when an owner allows it for that account (admin_roles.can_documents, Admin team page).
  * Checked on the server for every API call (lib/route.ts) and every page (app/(panel)/layout.tsx);
  * the menu only hides what the server already refuses.
  */
@@ -29,8 +31,6 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/shop-money\/(stock|costs)(\/|$)/ },
   { path: /^\/api\/shop-money\/expenses\/[^/]+$/, methods: ['DELETE'] }, // cancel an expense (staff may add them)
   { path: /^\/api\/shop-sales\/[^/]+$/, methods: ['DELETE'] }, // cancel a shop sale (staff may sell)
-  { path: /^\/api\/shop-sales$/, methods: ['GET'] }, // the sales history and day totals
-  { path: /^\/api\/shop-sales\/cash-count(\/|$)/ }, // closing the day against the day's cash sales
   { path: /^\/api\/import-freight(\/|$)/, methods: ['PUT', 'POST', 'PATCH', 'DELETE'] }, // shipping prices
   { path: /^\/api\/export(\/|$)/ }, // data leaving the admin (customer details, money)
   { path: /^\/api\/sellers\/[^/]+\/documents$/ },
@@ -39,7 +39,7 @@ const OWNER_API: Rule[] = [
 ]
 
 const OWNER_PAGES = [/^\/payouts(\/|$)/, /^\/plans(\/|$)/, /^\/coupons(\/|$)/, /^\/email(\/|$)/, /^\/whatsapp(\/|$)/, /^\/security(\/|$)/, /^\/system(\/|$)/, /^\/admins(\/|$)/, /^\/reports(\/|$)/, /^\/shop-money\/?$/, /^\/shop-money\/(stock|costs)(\/|$)/,
-  /^\/counter\/sales(\/|$)/, /^\/invoices\/list\/[^/]+/, /^\/projects\/invoices\/list\/[^/]+/] // sales history and invoice payments
+  /^\/invoices\/list\/[^/]+/, /^\/projects\/invoices\/list\/[^/]+/] // sales history and invoice payments
 
 export function ownerOnlyApi(pathname: string, method: string) {
   return OWNER_API.some((r) => r.path.test(pathname) && (!r.methods || r.methods.includes(method.toUpperCase())))
@@ -47,4 +47,13 @@ export function ownerOnlyApi(pathname: string, method: string) {
 export function ownerOnlyPage(pathname: string) {
   return OWNER_PAGES.some((r) => r.test(pathname))
 }
+/** The documents area: a staff account needs can_documents for these (owners always have it). */
+const DOCUMENT_API = [/^\/api\/documents(\/|$)/, /^\/api\/invoices(\/|$)/]
+const DOCUMENT_PAGES = [
+  /^\/documents(\/|$)/, /^\/invoices(\/|$)/, /^\/delivery-notes(\/|$)/, /^\/technical-reports(\/|$)/, /^\/agreements(\/|$)/,
+  /^\/projects\/(invoice|delivery-note|documents|invoices|delivery-notes)(\/|$)/,
+]
+export const documentsApi = (pathname: string) => DOCUMENT_API.some((r) => r.test(pathname))
+export const documentsPage = (pathname: string) => DOCUMENT_PAGES.some((r) => r.test(pathname))
+
 export const roleLabel = (r: AdminRole) => (r === 'owner' ? 'Owner' : 'Staff')

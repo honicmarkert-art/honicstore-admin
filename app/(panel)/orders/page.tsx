@@ -12,8 +12,8 @@ type Row = { id: string; saleDay: string | null; deskSale: number | null; orderN
 type Res = { orders: Row[]; total: number; page: number; pageSize: number; counts: Record<string, number> }
 type View = 'all' | 'to_confirm' | 'to_ship' | 'on_the_way' | 'done' | 'unpaid' | 'cancelled' | 'refunds'
 
-// a shop sale opens its sales day (owners only: staff never see the sales history)
-const hrefOf = (o: Row, owner = true) => (o.saleDay ? (owner ? `/counter/sales?day=${o.saleDay}` : '/counter') : `/orders/${o.id}`)
+// a shop sale opens its sales day (staff see today's sales only)
+const hrefOf = (o: Row, owner = true) => (o.saleDay ? (owner ? `/counter/sales?day=${o.saleDay}` : '/counter/sales') : `/orders/${o.id}`)
 
 /** The one thing to do next with an order: done from the list, or a page to do it on. */
 function nextStep(o: Row): { label: string; href?: string; body?: object; ask?: string } | null {

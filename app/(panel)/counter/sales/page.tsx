@@ -23,7 +23,8 @@ export default function CounterSalesPage() {
 function SalesInner() {
   const owner = useIsOwner()
   const today = tzDay()
-  const [day, setDay] = useState(useSearchParams().get('day') || today)
+  const asked = useSearchParams().get('day')
+  const [day, setDay] = useState(owner ? asked || today : today) // staff: today only
   const { data, error, loading, reload } = useAdmin<Res>(`/api/shop-sales?day=${day}`)
   const [counted, setCounted] = useState('')
   const [note, setNote] = useState('')
@@ -47,8 +48,8 @@ function SalesInner() {
 
   return (
     <>
-      <PageHeader title="Shop sales" text="What was sold in the shop, and the cash that should be in the drawer.">
-        <input type="date" value={day} max={today} onChange={(e) => { setDay(e.target.value || today); setMsg(null) }} aria-label="Day" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold" />
+      <PageHeader title="Shop sales" text={owner ? 'What was sold in the shop, and the cash that should be in the drawer.' : 'Today: what was sold in the shop, and the cash that should be in the drawer.'}>
+        {owner && <input type="date" value={day} max={today} onChange={(e) => { setDay(e.target.value || today); setMsg(null) }} aria-label="Day" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold" />}
       </PageHeader>
       <CounterTabs />
       {error && <Notice tone="error">{error}</Notice>}

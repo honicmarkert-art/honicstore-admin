@@ -4,11 +4,11 @@ import { useState } from 'react'
 import { KeyRound, ShieldAlert, ShieldCheck, Trash2, UserPlus, UserRoundPlus } from 'lucide-react'
 import { Badge, Btn, Card, Drawer, Field, Notice, PageHeader, ago, input, send, useAdmin } from '@/components/kit'
 
-type Member = { id: string; name: string; email: string; active: boolean; role: 'owner' | 'staff'; since: string | null; twoStep: boolean; lastSignIn: string | null; you: boolean }
+type Member = { id: string; name: string; email: string; active: boolean; role: 'owner' | 'staff'; documents: boolean; since: string | null; twoStep: boolean; lastSignIn: string | null; you: boolean }
 
 const CAN = {
   owner: 'Everything, including reports, money history (sales, cash counts, expenses, invoice payments), money out (payouts, refunds), seller plans, coupons, campaigns, security and this team.',
-  staff: 'Selling at the counter, adding an expense, orders, products, categories, reviews, price offers, customers, ads, documents and Honic Projects. Never reports, money history (sales, cash counts, the expenses list, invoice payments, sales figures), payouts, refunds, plans, coupons, campaigns, security or team changes.',
+  staff: 'Selling at the counter, today\'s shop sales and cash count, expenses, orders, products, categories, reviews, price offers, customers, ads and Honic Projects, without money amounts. Documents only if you allow it below. Never reports, past days of shop sales, invoice payments, sales figures, payouts, refunds, plans, coupons, campaigns, security or team changes.',
 }
 
 export default function AdminsPage() {
@@ -53,6 +53,15 @@ export default function AdminsPage() {
               <li className="flex items-center gap-2">{m.twoStep ? <><ShieldCheck className="h-4 w-4 text-emerald-600" /> Two-step verification on</> : <><ShieldAlert className="h-4 w-4 text-orange-500" /> Two-step not set up yet (asked at first sign-in)</>}</li>
               <li className="text-slate-500">Last sign-in: {ago(m.lastSignIn)}</li>
               {!m.active && <li className="text-red-600">Account switched off</li>}
+              {m.role === 'staff' && (
+                <li>
+                  <label className="inline-flex cursor-pointer items-center gap-2">
+                    <input type="checkbox" className="h-4 w-4 accent-orange-500" checked={m.documents} disabled={busy === m.id}
+                      onChange={(e) => { const on = e.target.checked; act(m, () => send(`/api/admins/${m.id}`, 'PATCH', { documents: on }), `${m.name || m.email} can ${on ? 'now' : 'no longer'} use documents.`) }} />
+                    <span>May use documents (invoices, quotations, delivery notes, reports, agreements)</span>
+                  </label>
+                </li>
+              )}
             </ul>
             {!m.you && (
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
@@ -114,13 +123,14 @@ function CreateStaff({ onClose, onDone }: { onClose: () => void; onDone: (text: 
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [documents, setDocuments] = useState(false)
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const weak = !!password && weakPassword(password)
   const save = async () => {
     setBusy(true); setErr(null)
-    try { const r = await send<{ note?: string }>('/api/admins/create', 'POST', { name, email, password }); onDone(`Staff account created for ${name} (${email}). ${r.note || ''}`) } catch (e) { setErr(e instanceof Error ? e.message : 'Failed') } finally { setBusy(false) }
+    try { const r = await send<{ note?: string }>('/api/admins/create', 'POST', { name, email, password, documents }); onDone(`Staff account created for ${name} (${email}). ${r.note || ''}`) } catch (e) { setErr(e instanceof Error ? e.message : 'Failed') } finally { setBusy(false) }
   }
   return (
     <Drawer open onClose={onClose} title="Create staff account" footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" busy={busy} disabled={name.trim().length < 2 || !email.includes('@') || !password || weak} onClick={save}>Create</Btn></>}>
@@ -135,6 +145,10 @@ function CreateStaff({ onClose, onDone }: { onClose: () => void; onDone: (text: 
             <Btn type="button" onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</Btn>
           </div>
         </Field>
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-orange-500" checked={documents} onChange={(e) => setDocuments(e.target.checked)} />
+          <span>May use documents (invoices, quotations, delivery notes, technical reports, agreements). You can change this later.</span>
+        </label>
         <p className="text-xs text-slate-500">{CAN.staff}</p>
       </div>
     </Drawer>

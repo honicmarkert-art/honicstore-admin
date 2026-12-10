@@ -10,7 +10,7 @@ import { getSupabaseClient } from '@/lib/supabase-server'
 import { enhancedRateLimit } from '@/lib/enhanced-rate-limit'
 import { clientIp } from '@/lib/client-ip'
 import { adminSupabase, getAdminContext, ipAllowed, touchAdminSeen, clearAdminSeen, type AdminProfile } from '@/lib/session'
-import { ownerOnlyApi } from '@/lib/roles'
+import { documentsApi, ownerOnlyApi } from '@/lib/roles'
 
 export type AdminCtx<P = Record<string, string>> = {
   request: NextRequest
@@ -48,6 +48,7 @@ export function withAdmin<P = Record<string, string>>(handler: (ctx: AdminCtx<P>
     if (ctx.status === 'mfa_enroll' || ctx.status === 'mfa_verify') return adminError('Two-step verification needed.', 401)
     if (ctx.status !== 'ok') return adminError('Admins only.', 403)
     if (ctx.profile.role !== 'owner' && ownerOnlyApi(request.nextUrl.pathname, request.method)) return adminError('Only an owner can do this.', 403)
+    if (!ctx.profile.documents && documentsApi(request.nextUrl.pathname)) return adminError('Documents are not switched on for your account. Ask an owner.', 403)
 
     await touchAdminSeen(ctx.user.id)
     const db = getSupabaseClient()

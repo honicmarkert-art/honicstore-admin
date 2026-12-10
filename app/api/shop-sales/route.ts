@@ -15,8 +15,10 @@ type Row = {
 }
 
 /** GET /api/shop-sales?day=YYYY-MM-DD -> the shop's sales of one day, totals by payment, and the cash count. */
-export const GET = withAdmin(async ({ db, request }) => {
+export const GET = withAdmin(async ({ db, request, profile }) => {
   const day = request.nextUrl.searchParams.get('day') || tzDay()
+  // staff see today's shop sales only; past days are for owners
+  if (profile.role !== 'owner' && day !== tzDay()) return adminError('Staff can see today\'s sales only.', 403)
   const start = new Date(`${day}T00:00:00+03:00`)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(start.getTime())) return adminError('Choose a date')
   const [sales, count] = await Promise.all([

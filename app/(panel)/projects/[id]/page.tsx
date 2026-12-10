@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, Eye, FilePlus2, Pencil, Trash2, Truck, Wallet } from 'lucide-react'
 import { Badge, Btn, Card, Empty, Field, Notice, Stat, input, send, tsh, when, useAdmin } from '@/components/kit'
 import { editorHref, paymentsHref, KIND_LABEL, isKind } from '@/lib/documents'
-import { useIsOwner } from '@/components/role'
+import { useCanDocuments, useIsOwner } from '@/components/role'
 import { CATEGORIES, CATEGORY_LABEL, COST_KINDS, COST_LABEL, STAGE_BADGE, STAGE_LABEL, type Category, type CostKind, type Stage } from '@/lib/projects'
 
 type Project = {
@@ -23,6 +23,7 @@ const FLOW: Stage[] = ['quoted', 'in_progress', 'testing', 'delivered', 'closed'
 export default function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const owner = useIsOwner()
+  const docs = useCanDocuments() // documents only for accounts an owner allowed
   const router = useRouter()
   const { data, error, reload } = useAdmin<{ project: Project }>(/^[0-9a-f-]{36}$/i.test(id) ? `/api/projects/${id}` : null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
@@ -56,8 +57,8 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/projects/invoice?clientName=${encodeURIComponent(p.client_name)}`}><Btn><FilePlus2 className="h-4 w-4" /> New invoice</Btn></Link>
-          <Link href={`/projects/delivery-note?clientName=${encodeURIComponent(p.client_name)}`}><Btn><Truck className="h-4 w-4" /> Delivery note</Btn></Link>
+          {docs && <Link href={`/projects/invoice?clientName=${encodeURIComponent(p.client_name)}`}><Btn><FilePlus2 className="h-4 w-4" /> New invoice</Btn></Link>}
+          {docs && <Link href={`/projects/delivery-note?clientName=${encodeURIComponent(p.client_name)}`}><Btn><Truck className="h-4 w-4" /> Delivery note</Btn></Link>}
         </div>
       </div>
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
@@ -112,7 +113,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
             )}
           </Card>
 
-          <Card title="Documents" pad={false}>
+          {docs && <Card title="Documents" pad={false}>
             {p.documents.length === 0 ? <Empty>No documents yet. Use New invoice above: it joins this project by itself.</Empty> : (
               <ul className="divide-y divide-slate-100">
                 {p.documents.map((d) => {
@@ -133,7 +134,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                 })}
               </ul>
             )}
-          </Card>
+          </Card>}
         </div>
 
         <div className="space-y-5">

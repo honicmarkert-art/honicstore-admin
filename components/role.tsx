@@ -8,3 +8,8 @@ const RoleContext = createContext<AdminRole>('staff')
 export const RoleProvider = RoleContext.Provider
 export const useRole = () => useContext(RoleContext)
 export const useIsOwner = () => useContext(RoleContext) === 'owner'
+
+/** May use the documents area (owners always; staff when an owner allowed it). */
+const DocumentsContext = createContext(false)
+export const DocumentsProvider = DocumentsContext.Provider
+export const useCanDocuments = () => useContext(DocumentsContext)

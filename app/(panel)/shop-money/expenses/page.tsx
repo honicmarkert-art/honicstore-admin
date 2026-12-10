@@ -161,14 +161,14 @@ export default function ExpensesPage() {
           </form>
         </Card>
 
-        <Card title={<span className="flex items-center gap-2"><Receipt className="h-4 w-4" /> {owner ? 'Expenses' : 'What you added today'}</span>} action={owner && (
+        <Card title={<span className="flex items-center gap-2"><Receipt className="h-4 w-4" /> Expenses</span>} action={(
           <span className="flex items-center gap-3">
             <input type="month" value={month} max={thisMonth()} onChange={(e) => setMonth(e.target.value || thisMonth())} aria-label="Month" className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm" />
           </span>
         )} pad={false}>
           <div className="flex items-baseline justify-between border-b border-slate-100 px-5 py-3 text-sm"><span className="text-slate-500">{live.length} expense{live.length === 1 ? '' : 's'}</span><span className="font-bold tabular-nums">{tsh(total)}</span></div>
           {error && <p className="px-5 py-3 text-sm text-red-600">{error}</p>}
-          {!data?.expenses.length ? <Empty>{owner ? 'No expenses in this month.' : 'Nothing added by you today.'}</Empty> : (
+          {!data?.expenses.length ? <Empty>No expenses in this month.</Empty> : (
             <ul className="divide-y divide-slate-100">
               {data.expenses.map((x) => (
                 <li key={x.id} className={`flex items-start gap-3 px-5 py-3 ${x.voided_at ? 'opacity-50' : ''}`}>

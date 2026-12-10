@@ -23,15 +23,11 @@ const Expense = z.object({
   quantity: z.number().int().positive().max(1_000_000).optional().nullable(),
 })
 
-/** GET /api/shop-money/expenses?month=2026-11 -> expenses. Owners see the month; staff only what they added themselves today. */
-export const GET = withAdmin(async ({ db, request, user, profile }) => {
+/** GET /api/shop-money/expenses?month=2026-11 -> expenses of a month (staff and owners; only owners cancel). */
+export const GET = withAdmin(async ({ db, request }) => {
   const month = request.nextUrl.searchParams.get('month') || ''
   let q = db.from('shop_expenses').select('id, spent_on, category, amount, paid_via, supplier, note, receipt_url, product_id, variant_id, quantity, created_at, voided_at, void_reason').order('spent_on', { ascending: false }).order('created_at', { ascending: false }).limit(300)
-  if (profile.role !== 'owner') {
-    // staff never see the expense history: only their own entries since midnight in Tanzania (UTC+3)
-    const tzMidnight = new Date(Math.floor((Date.now() + 3 * 3600_000) / 86400_000) * 86400_000 - 3 * 3600_000).toISOString()
-    q = q.eq('created_by', user.id).gte('created_at', tzMidnight)
-  } else if (/^\d{4}-\d{2}$/.test(month)) {
+  if (/^\d{4}-\d{2}$/.test(month)) {
     const [y, m] = month.split('-').map(Number)
     q = q.gte('spent_on', `${month}-01`).lt('spent_on', new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10))
   }

@@ -13,20 +13,29 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 async function member(db: Parameters<Parameters<typeof withAdmin>[0]>[0]['db'], id: string) {
   const [{ data: p }, { data: r }] = await Promise.all([
     db.from('profiles').select('id, full_name, email, is_admin').eq('id', id).maybeSingle(),
-    db.from('admin_roles').select('role').eq('user_id', id).maybeSingle(),
+    db.from('admin_roles').select('role, can_documents').eq('user_id', id).maybeSingle(),
   ])
-  return p?.is_admin ? { ...p, role: r?.role === 'owner' ? 'owner' : 'staff' } : null
+  return p?.is_admin ? { ...p, role: r?.role === 'owner' ? 'owner' : 'staff', documents: r?.can_documents === true } : null
 }
 
 /** PATCH /api/admins/[id] { role } -> change someone else's role (the last owner always stays owner).
- *  PATCH /api/admins/[id] { password } -> set a new password for a staff member (e.g. they forgot it). */
+ *  PATCH /api/admins/[id] { password } -> set a new password for a staff member (e.g. they forgot it).
+ *  PATCH /api/admins/[id] { documents } -> allow or stop a staff member using the documents area. */
 export const PATCH = withAdmin<P>(async ({ db, params, request, user, audit }) => {
   if (!UUID.test(params.id)) return adminError('Not found', 404)
   if (params.id === user.id) return adminError('You cannot change your own role or password here. Use Your account for your password.')
-  const [b, err] = await readBody(request, z.object({ role: z.enum(['owner', 'staff']).optional(), password: STAFF_PASSWORD.optional() }).refine((x) => !!x.role !== !!x.password, 'Send a role or a password'))
+  const [b, err] = await readBody(request, z.object({ role: z.enum(['owner', 'staff']).optional(), password: STAFF_PASSWORD.optional(), documents: z.boolean().optional() }).refine((x) => [x.role, x.password, x.documents].filter((v) => v !== undefined).length === 1, 'Send one change at a time'))
   if (err) return err
   const m = await member(db, params.id)
   if (!m) return adminError('Not found', 404)
+  if (b!.documents !== undefined) {
+    if (m.role !== 'staff') return adminError('Owners always have documents.')
+    const { error } = await db.from('admin_roles').upsert({ user_id: params.id, role: 'staff', can_documents: b!.documents, created_by: user.id, updated_at: new Date().toISOString() })
+    if (error) return adminError('Could not save the change', 500)
+    await audit('TEAM_DOCUMENTS_ACCESS', { resourceType: 'admin', resourceId: params.id, email: m.email, documents: b!.documents })
+    await alertOwners(db, `${m.full_name || m.email} can ${b!.documents ? 'now' : 'no longer'} use documents.`, clientIp(request))
+    return adminJson({ ok: true })
+  }
   if (b!.password) {
     // owners change their own password themselves (Your account); another owner's password is never set here
     if (m.role !== 'staff') return adminError('Only a staff member\'s password can be set here. Owners change their own under Your account.')

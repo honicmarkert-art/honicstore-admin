@@ -3,7 +3,7 @@ import { headers } from 'next/headers'
 import { getAdminContext, ipAllowed } from '@/lib/session'
 import { AdminShell } from '@/components/shell'
 import { clientIp } from '@/lib/client-ip'
-import { ownerOnlyPage } from '@/lib/roles'
+import { documentsPage, ownerOnlyPage } from '@/lib/roles'
 
 /**
  * Server-side gate for every admin page: nothing is rendered unless the visitor is a signed-in,
@@ -25,5 +25,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   }
   // staff never see owner-only pages (the APIs refuse them too)
   if (ctx.profile.role !== 'owner' && ownerOnlyPage(h.get('x-admin-path') || '')) redirect('/?denied=owner')
-  return <AdminShell name={ctx.profile.full_name || ''} email={ctx.profile.email || ''} role={ctx.profile.role}>{children}</AdminShell>
+  // documents only for accounts an owner allowed
+  if (!ctx.profile.documents && documentsPage(h.get('x-admin-path') || '')) redirect('/?denied=documents')
+  return <AdminShell name={ctx.profile.full_name || ''} email={ctx.profile.email || ''} role={ctx.profile.role} documents={ctx.profile.documents}>{children}</AdminShell>
 }
