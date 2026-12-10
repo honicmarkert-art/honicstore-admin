@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useIsOwner } from '@/components/role'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ChevronRight, RefreshCw, Search, Store, Truck } from 'lucide-react'
 import { payBadge, stageBadge } from '@/components/order-stage'
@@ -11,7 +12,8 @@ type Row = { id: string; saleDay: string | null; deskSale: number | null; orderN
 type Res = { orders: Row[]; total: number; page: number; pageSize: number; counts: Record<string, number> }
 type View = 'all' | 'to_confirm' | 'to_ship' | 'on_the_way' | 'done' | 'unpaid' | 'cancelled' | 'refunds'
 
-const hrefOf = (o: Row) => (o.saleDay ? `/counter/sales?day=${o.saleDay}` : `/orders/${o.id}`)
+// a shop sale opens its sales day (owners only: staff never see the sales history)
+const hrefOf = (o: Row, owner = true) => (o.saleDay ? (owner ? `/counter/sales?day=${o.saleDay}` : '/counter') : `/orders/${o.id}`)
 
 /** The one thing to do next with an order: done from the list, or a page to do it on. */
 function nextStep(o: Row): { label: string; href?: string; body?: object; ask?: string } | null {
@@ -27,6 +29,7 @@ function nextStep(o: Row): { label: string; href?: string; body?: object; ask?: 
 
 function OrdersInner() {
   const router = useRouter()
+  const owner = useIsOwner()
   const sp = useSearchParams()
   const [view, setView] = useState<View>((sp.get('view') as View) || 'all')
   const [q, setQ] = useState('')
@@ -79,7 +82,7 @@ function OrdersInner() {
           {data && data.orders.length === 0 && <li><Empty>No orders here.</Empty></li>}
           {data?.orders.map((o) => (
             <li key={o.id} className="px-4 py-3.5">
-              <Link href={hrefOf(o)} className="block">
+              <Link href={hrefOf(o, owner)} className="block">
                 <span className="flex items-start justify-between gap-3">
                   <span className="min-w-0"><b className="block truncate">{name(o)}</b><span className="block text-xs text-slate-500">{o.orderNumber} · {ago(o.createdAt)}</span></span>
                   <span className="shrink-0 text-right"><b className="block tabular-nums">{tsh(o.total)}</b></span>
@@ -93,8 +96,8 @@ function OrdersInner() {
         <div className="hidden xl:block">
         <Table head={['Order', 'Customer', 'Items', 'Total', 'Payment', 'Status', '']} loading={loading && !data} empty={data && data.orders.length === 0 ? <Empty>No orders here.</Empty> : null}>
           {data?.orders.map((o) => (
-            <tr key={o.id} onClick={() => router.push(hrefOf(o))} className="cursor-pointer hover:bg-slate-50">
-              <td className={`${td} whitespace-nowrap`}><Link href={hrefOf(o)} onClick={(e) => e.stopPropagation()} className="font-semibold text-slate-900 hover:text-orange-600">{o.orderNumber}</Link><span className="block text-xs text-slate-500">{ago(o.createdAt)}</span></td>
+            <tr key={o.id} onClick={() => router.push(hrefOf(o, owner))} className="cursor-pointer hover:bg-slate-50">
+              <td className={`${td} whitespace-nowrap`}><Link href={hrefOf(o, owner)} onClick={(e) => e.stopPropagation()} className="font-semibold text-slate-900 hover:text-orange-600">{o.orderNumber}</Link><span className="block text-xs text-slate-500">{ago(o.createdAt)}</span></td>
               <td className={td}><span className="block max-w-[10rem] truncate font-medium" title={name(o)}>{name(o)}</span><span className="block text-xs text-slate-500">{o.phone}</span></td>
               <td className={`${td} w-full max-w-0`}><span className="block truncate" title={bought(o)}>{bought(o)}</span><span className="flex gap-2 text-xs text-slate-500">{where(o)}{rest(o)}</span></td>
               <td className={`${td} whitespace-nowrap font-semibold tabular-nums`}>{tsh(o.total)}</td>

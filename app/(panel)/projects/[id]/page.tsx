@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, Eye, FilePlus2, Pencil, Trash2, Truck, Wallet } from 'lucide-react'
 import { Badge, Btn, Card, Empty, Field, Notice, Stat, input, send, tsh, when, useAdmin } from '@/components/kit'
 import { editorHref, paymentsHref, KIND_LABEL, isKind } from '@/lib/documents'
+import { useIsOwner } from '@/components/role'
 import { CATEGORIES, CATEGORY_LABEL, COST_KINDS, COST_LABEL, STAGE_BADGE, STAGE_LABEL, type Category, type CostKind, type Stage } from '@/lib/projects'
 
 type Project = {
@@ -21,6 +22,7 @@ const FLOW: Stage[] = ['quoted', 'in_progress', 'testing', 'delivered', 'closed'
 
 export default function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const owner = useIsOwner()
   const router = useRouter()
   const { data, error, reload } = useAdmin<{ project: Project }>(/^[0-9a-f-]{36}$/i.test(id) ? `/api/projects/${id}` : null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
@@ -124,7 +126,7 @@ export default function ProjectPage({ params }: { params: Promise<{ id: string }
                       <span className="flex gap-1">
                         <Link href={editorHref(kind, 'project', d.id, 'preview')}><Btn small variant="ghost" aria-label="Preview"><Eye className="h-4 w-4" /></Btn></Link>
                         {!d.void && <Link href={editorHref(kind, 'project', d.id, 'edit')}><Btn small variant="ghost" aria-label="Edit"><Pencil className="h-4 w-4" /></Btn></Link>}
-                        {kind === 'invoice' && <Link href={paymentsHref('project', d.id)}><Btn small><Wallet className="h-4 w-4" /> Payments</Btn></Link>}
+                        {owner && kind === 'invoice' && <Link href={paymentsHref('project', d.id)}><Btn small><Wallet className="h-4 w-4" /> Payments</Btn></Link>}
                       </span>
                     </li>
                   )

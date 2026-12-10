@@ -45,7 +45,7 @@ export const GET = withAdmin<{ id: string }>(async ({ db, params }) => {
   }
 })
 
-export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, user, audit }) => {
+export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, user, profile, audit }) => {
   try {
     const { id } = params
     if (!UUID.test(id)) return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
@@ -57,6 +57,10 @@ export const PATCH = withAdmin<{ id: string }>(async ({ request, db, params, use
       return NextResponse.json({ error: "Invalid payload", details: parsed.error.issues.map((i) => i.message).join(", ") }, { status: 400 })
     }
     const patch = parsed.data
+    // payments are money history: only owners record or remove them
+    if (profile.role !== "owner" && (patch.paymentEntry || patch.removePaymentRecordId || patch.paymentNote !== undefined)) {
+      return NextResponse.json({ error: "Only an owner can record or change payments." }, { status: 403 })
+    }
 
     const { data: current, error: currentError } = await supabase
       .from(INVOICES_TABLE)

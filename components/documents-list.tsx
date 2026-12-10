@@ -262,7 +262,7 @@ function DocumentsInner({ scope }: { scope: DocScope }) {
     <span className="flex items-center justify-end gap-0.5">
       <Link href={editorHref(d.document_kind, d.dashboard_scope, d.id, 'preview')} className={iconBtn} aria-label="Preview" title="Preview / print"><Eye className="h-4 w-4" /></Link>
       {!d.is_void && <Link href={editorHref(d.document_kind, d.dashboard_scope, d.id, 'edit')} className={iconBtn} aria-label="Edit" title="Edit"><Pencil className="h-4 w-4" /></Link>}
-      {d.document_kind === 'invoice' && <Link href={paymentsHref(d.dashboard_scope, d.id)} className={iconBtn} aria-label="Payments" title="Payments"><Wallet className="h-4 w-4" /></Link>}
+      {isOwner && d.document_kind === 'invoice' && <Link href={paymentsHref(d.dashboard_scope, d.id)} className={iconBtn} aria-label="Payments" title="Payments"><Wallet className="h-4 w-4" /></Link>}
       {d.is_hidden && !d.is_void && <button type="button" disabled={busy === d.id} onClick={() => showAgain(d)} className="ml-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50">Show</button>}
       {isOwner && <button type="button" disabled={busy === d.id} onClick={() => deleteDoc(d)} className={`${iconBtn} hover:!bg-red-50 hover:!text-red-600`} aria-label="Delete" title="Delete permanently"><Trash2 className="h-4 w-4" /></button>}
     </span>

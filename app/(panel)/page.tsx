@@ -9,6 +9,8 @@ import { useSearchParams } from 'next/navigation'
 import { Notice } from '@/components/kit'
 
 type Overview = {
+  /** false for staff: no sales figures or money owed / received */
+  money: boolean
   revenue: { today: number; week: number; month: number }
   orders: { toConfirm: number; toShip: number; awaitingPayment: number; paidMonth: number }
   products: { total: number; outOfStock: number; lowStock: number; hidden: number }
@@ -29,6 +31,7 @@ type Overview = {
 function OverviewInner() {
   const { data, loading, error, reload } = useAdmin<Overview>('/api/overview')
   const denied = useSearchParams().get('denied') === 'owner'
+  const money = data ? data.money : true
   const max = Math.max(1, ...(data?.days.map((d) => d.revenue) || [0]))
   // most urgent first: money customers paid, then money Honic owes, then stock and follow-ups
   const todo: { n: number; label: string; extra?: string; href: string; icon: React.ElementType; urgent?: boolean }[] = data ? [
@@ -43,10 +46,10 @@ function OverviewInner() {
     { n: data.products.lowStock, label: 'products with 3 or fewer left', href: '/products?stock=low', icon: PackageMinus },
     { n: data.people.sellersToVerify, label: 'sellers to verify', href: '/sellers?filter=to_verify', icon: Store },
     { n: data.newReviews, label: 'new reviews this week', href: '/reviews', icon: MessagesSquare },
-    { n: data.invoicesOwed.count, label: 'invoices not fully paid', extra: tsh(data.invoicesOwed.amount), href: '/documents?scope=main&kind=invoice&status=owed', icon: FileText },
+    { n: money ? data.invoicesOwed.count : 0, label: 'invoices not fully paid', extra: tsh(data.invoicesOwed.amount), href: '/documents?scope=main&kind=invoice&status=owed', icon: FileText },
     { n: data.projects.overdue, label: 'projects past their due date', href: '/projects/list?stage=open', icon: FolderKanban, urgent: true },
     { n: data.projects.overBudget, label: 'projects spending more than invoiced', href: '/projects', icon: FolderKanban },
-    { n: data.projectInvoicesOwed.count, label: 'project invoices not fully paid', extra: tsh(data.projectInvoicesOwed.amount), href: '/projects/documents?kind=invoice&status=owed&year=all', icon: FolderKanban },
+    { n: money ? data.projectInvoicesOwed.count : 0, label: 'project invoices not fully paid', extra: tsh(data.projectInvoicesOwed.amount), href: '/projects/documents?kind=invoice&status=owed&year=all', icon: FolderKanban },
   ].filter((t) => t.n > 0) : []
   const todoCard = (
     <Card title="To do today" className="mb-5">
@@ -68,13 +71,14 @@ function OverviewInner() {
 
   return (
     <>
-      <PageHeader title="Overview" text="Your shop at a glance. Paid orders only count towards sales.">
+      <PageHeader title="Overview" text={money ? 'Your shop at a glance. Paid orders only count towards sales.' : 'Your work for today at a glance.'}>
         <Btn onClick={reload} busy={loading}><RefreshCw className="h-4 w-4" /> Refresh</Btn>
       </PageHeader>
       {error && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       {denied && <div className="mb-4"><Notice tone="info">That page is for owners only. Ask an owner if you need something there.</Notice></div>}
       {todoCard}
 
+      {money && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Sales today" value={data ? tsh(data.revenue.today) : '…'} icon={<Wallet className="h-4 w-4" />} tone="emerald" />
         <Stat label="Last 7 days" value={data ? tsh(data.revenue.week) : '…'} icon={<Wallet className="h-4 w-4" />} tone="emerald" />
@@ -97,6 +101,7 @@ function OverviewInner() {
           ) : <div className="h-48 animate-pulse rounded-xl bg-slate-100" />}
         </Card>
       </div>
+      </>}
 
       <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Products" value={data?.products.total ?? '…'} hint={data ? `${data.products.lowStock} low stock · ${data.products.hidden} hidden` : ''} icon={<Boxes className="h-4 w-4" />} href="/products" />
@@ -110,10 +115,12 @@ function OverviewInner() {
           <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
             <div><dt className="text-xs text-slate-500">Open projects</dt><dd className="text-lg font-bold tabular-nums">{data.projects.open}</dd></div>
             <div><dt className="text-xs text-slate-500">Overdue</dt><dd className={`text-lg font-bold tabular-nums ${data.projects.overdue ? 'text-red-600' : ''}`}>{data.projects.overdue}</dd></div>
+            {money && <>
             <div><dt className="text-xs text-slate-500">Invoiced</dt><dd className="font-bold tabular-nums">{tsh(data.projects.invoiced)}</dd></div>
             <div><dt className="text-xs text-slate-500">Received</dt><dd className="font-bold tabular-nums text-emerald-700">{tsh(data.projects.received)}</dd></div>
             <div><dt className="text-xs text-slate-500">Still owed</dt><dd className="font-bold tabular-nums text-orange-600">{tsh(data.projects.owed)}</dd></div>
             <div><dt className="text-xs text-slate-500">Margin</dt><dd className={`font-bold tabular-nums ${data.projects.margin < 0 ? 'text-red-600' : ''}`}>{tsh(data.projects.margin)}</dd><span className="text-xs text-slate-500">after {tsh(data.projects.spent)} spent</span></div>
+            </>}
           </dl>
         )}
       </Card>

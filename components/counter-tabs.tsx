@@ -6,7 +6,7 @@ import { useIsOwner } from '@/components/role'
 
 const TABS = [
   { href: '/counter', label: 'Sell', exact: true },
-  { href: '/counter/sales', label: 'Sales & cash' },
+  { href: '/counter/sales', label: 'Sales & cash', owner: true },
   { href: '/shop-money/costs', label: 'Product costs', owner: true },
   { href: '/shop-money/expenses', label: 'Expenses' },
   { href: '/shop-money', label: 'Growth & profit', exact: true, owner: true },

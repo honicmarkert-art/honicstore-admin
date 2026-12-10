@@ -809,7 +809,8 @@ export default function AdminInvoicesPage({
   const clientNameParam = searchParams.get("clientName")
   const studioMode = searchParams.get("mode")
   const isPreviewOnly = studioMode === "preview"
-  const backToSavedInvoice = savedInvoiceId ? `${savedListHref}/${savedInvoiceId}?tab=preview` : savedListHref
+  // straight to the preview (the payments page in between is for owners only)
+  const backToSavedInvoice = savedInvoiceId ? `${pathname}?invoiceId=${encodeURIComponent(savedInvoiceId)}&mode=preview` : savedListHref
 
   useEffect(() => {
     if (!savedInvoiceId) return

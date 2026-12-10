@@ -154,7 +154,7 @@ export function AdminShell({ name, email, role, children }: { name: string; emai
       <div className="border-t border-white/10 p-3">
         <div className="flex items-center gap-3 rounded-xl px-2 py-2">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-700 text-xs font-bold text-white">{initials}</span>
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-white">{name || 'Admin'}</span><span className="block truncate text-xs text-slate-400">{roleLabel(role)} · {email}</span></span>
+          <Link href="/account" title="Your account and password" className="min-w-0 flex-1 rounded-lg hover:bg-white/5"><span className="block truncate text-sm font-semibold text-white">{name || 'Admin'}</span><span className="block truncate text-xs text-slate-400">{roleLabel(role)} · {email}</span><span className="block text-[11px] font-semibold text-orange-400">Your account · password</span></Link>
           <button onClick={() => signOut()} aria-label="Sign out" title="Sign out" className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"><LogOut className="h-4 w-4" /></button>
         </div>
       </div>

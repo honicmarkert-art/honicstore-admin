@@ -61,8 +61,15 @@ export const GET = withAdmin(async ({ db, profile }) => {
 
   const prods = products.data || []
   const people = profiles.data || []
+  // staff never see money history: sales figures, the daily chart and amounts owed / received
+  if (!owner) {
+    days.forEach((d) => { d.revenue = 0 })
+    owedRows.length = 0
+  }
+  const projectMoney = (pick: (p: (typeof liveProjects)[number]) => number) => (owner ? liveProjects.reduce((a, p) => a + pick(p), 0) : 0)
   return adminJson({
-    revenue: { today: sum(online.filter((o) => inDays(o, 1))) + shopSum(shop.filter((s) => inDays(s, 1))), week: sum(online.filter((o) => inDays(o, 7))) + shopSum(shop.filter((s) => inDays(s, 7))), month: sum(online) + shopSum(shop) },
+    money: owner,
+    revenue: !owner ? { today: 0, week: 0, month: 0 } : { today: sum(online.filter((o) => inDays(o, 1))) + shopSum(shop.filter((s) => inDays(s, 1))), week: sum(online.filter((o) => inDays(o, 7))) + shopSum(shop.filter((s) => inDays(s, 7))), month: sum(online) + shopSum(shop) },
     orders: {
       toConfirm: paid.filter((o) => !confirmedIds.has(o.id)).length,
       toShip: (confirmed.data || []).filter((c) => c.status === 'confirmed').length,
@@ -78,17 +85,17 @@ export const GET = withAdmin(async ({ db, profile }) => {
       open: liveProjects.filter((p) => OPEN_STAGES.includes(p.stage)).length,
       overdue: liveProjects.filter((p) => p.overdue).length,
       overBudget: liveProjects.filter((p) => p.overBudget).length,
-      invoiced: liveProjects.reduce((a, p) => a + p.money.invoiced, 0),
-      received: liveProjects.reduce((a, p) => a + p.money.received, 0),
-      owed: liveProjects.reduce((a, p) => a + p.money.owed, 0),
-      spent: liveProjects.reduce((a, p) => a + p.money.spentTotal, 0),
-      margin: liveProjects.reduce((a, p) => a + p.money.margin, 0),
+      invoiced: projectMoney((p) => p.money.invoiced),
+      received: projectMoney((p) => p.money.received),
+      owed: projectMoney((p) => p.money.owed),
+      spent: projectMoney((p) => p.money.spentTotal),
+      margin: projectMoney((p) => p.money.margin),
     },
     refundsDue: { count: refundRows.length, amount: refundRows.reduce((a, r) => a + Number(r.refund_amount ?? r.total_amount ?? 0), 0) },
     payoutsDue: { sellers: payoutRows.length, amount: Math.round(payoutRows.reduce((a, d) => a + d, 0)) },
     invoicesOwed: owedSum(false),
     projectInvoicesOwed: owedSum(true),
-    days,
+    days: owner ? days : [],
     recent: list.slice(0, 8).map((o) => ({ id: o.id, orderNumber: o.order_number, createdAt: o.created_at, total: Number(o.total_amount) || 0, paymentStatus: o.payment_status, status: o.status, confirmed: confirmedIds.has(o.id), customer: (o.shipping_address as { fullName?: string } | null)?.fullName || '' })),
   })
 })

@@ -4,7 +4,9 @@
  *   staff: day-to-day work: orders (not recording refunds), products, categories, reviews, offers,
  *          customers, viewing sellers, ads, documents and Honic Projects (not voiding)
  * Owner-only: money going out (payouts, refunds), seller plans and approvals, coupons, campaigns,
- * seller ID documents, security, system and the admin team.
+ * seller ID documents, security, system, the admin team, reports and money history (shop sales and
+ * cash counts, the expenses list, invoice payments, sales figures). Staff may still sell at the counter,
+ * add an expense and make documents.
  * Checked on the server for every API call (lib/route.ts) and every page (app/(panel)/layout.tsx);
  * the menu only hides what the server already refuses.
  */
@@ -27,6 +29,8 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/shop-money\/(stock|costs)(\/|$)/ },
   { path: /^\/api\/shop-money\/expenses\/[^/]+$/, methods: ['DELETE'] }, // cancel an expense (staff may add them)
   { path: /^\/api\/shop-sales\/[^/]+$/, methods: ['DELETE'] }, // cancel a shop sale (staff may sell)
+  { path: /^\/api\/shop-sales$/, methods: ['GET'] }, // the sales history and day totals
+  { path: /^\/api\/shop-sales\/cash-count(\/|$)/ }, // closing the day against the day's cash sales
   { path: /^\/api\/import-freight(\/|$)/, methods: ['PUT', 'POST', 'PATCH', 'DELETE'] }, // shipping prices
   { path: /^\/api\/export(\/|$)/ }, // data leaving the admin (customer details, money)
   { path: /^\/api\/sellers\/[^/]+\/documents$/ },
@@ -34,7 +38,8 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/invoices\/[^/]+$/, methods: ['DELETE'] }, // void a document
 ]
 
-const OWNER_PAGES = [/^\/payouts(\/|$)/, /^\/plans(\/|$)/, /^\/coupons(\/|$)/, /^\/email(\/|$)/, /^\/whatsapp(\/|$)/, /^\/security(\/|$)/, /^\/system(\/|$)/, /^\/admins(\/|$)/, /^\/reports(\/|$)/, /^\/shop-money\/?$/, /^\/shop-money\/(stock|costs)(\/|$)/]
+const OWNER_PAGES = [/^\/payouts(\/|$)/, /^\/plans(\/|$)/, /^\/coupons(\/|$)/, /^\/email(\/|$)/, /^\/whatsapp(\/|$)/, /^\/security(\/|$)/, /^\/system(\/|$)/, /^\/admins(\/|$)/, /^\/reports(\/|$)/, /^\/shop-money\/?$/, /^\/shop-money\/(stock|costs)(\/|$)/,
+  /^\/counter\/sales(\/|$)/, /^\/invoices\/list\/[^/]+/, /^\/projects\/invoices\/list\/[^/]+/] // sales history and invoice payments
 
 export function ownerOnlyApi(pathname: string, method: string) {
   return OWNER_API.some((r) => r.path.test(pathname) && (!r.methods || r.methods.includes(method.toUpperCase())))
