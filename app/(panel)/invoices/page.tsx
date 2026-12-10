@@ -45,6 +45,8 @@ type PaymentMethod = {
 
 type InvoiceInitialValues = {
   fromName?: string
+  /** department of the company shown under its name, e.g. Honic Market */
+  fromDepartment?: string
   companyTagline?: string
   companyWebsite?: string
   fromAddress?: string
@@ -734,8 +736,10 @@ export default function AdminInvoicesPage({
   const [documentKind, setDocumentKind] = useState<DocumentKind>(initialDocumentKind || "invoice")
   const [issueDate, setIssueDate] = useState(new Date().toISOString().slice(0, 10))
   const [dueDate, setDueDate] = useState(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10))
-  const [fromName, setFromName] = useState(initialValues?.fromName ?? "Honic Company Store")
-  const [companyTagline, setCompanyTagline] = useState(initialValues?.companyTagline ?? "ONLINE RETAIL")
+  const [fromName, setFromName] = useState(initialValues?.fromName ?? "Honic Company Limited")
+  // the shop invoices come from the Honic Market department of Honic Company Limited
+  const [fromDepartment, setFromDepartment] = useState(initialValues?.fromDepartment ?? (initialValues?.fromName ? "" : "Honic Market"))
+  const [companyTagline, setCompanyTagline] = useState(initialValues?.companyTagline ?? "")
   const [fromEmail, setFromEmail] = useState("support@honiccompany.com")
   const [fromPhone, setFromPhone] = useState("+255 786 957 939")
   const [fromAddress, setFromAddress] = useState(initialValues?.fromAddress ?? COMPANY_ADDRESS_DEFAULT)
@@ -834,12 +838,17 @@ export default function AdminInvoicesPage({
         setBillToPhone(String(p.clientPhone || ""))
         setBillToAddress(String(p.clientAddress || ""))
         setProjectCategory(["fyp", "side", "research"].includes(String(p.projectCategory)) ? String(p.projectCategory) : "")
-        setFromName(String(p.fromName || fromName))
+        // documents saved under the old site name now show the legal company with Honic Market as its department
+        const oldStoreName = /^honic (company )?store$/i.test(String(p.fromName || "").trim())
+        setFromName(oldStoreName ? "Honic Company Limited" : String(p.fromName || fromName))
+        setFromDepartment(oldStoreName ? "Honic Market" : typeof p.fromDepartment === "string" ? p.fromDepartment : p.fromName ? "" : fromDepartment)
         setFromEmail(String(p.fromEmail || fromEmail))
         setFromPhone(String(p.fromPhone || fromPhone))
         setFromAddress(String(p.fromAddress || fromAddress || COMPANY_ADDRESS_DEFAULT))
         setCompanyWebsite(invoiceWebsiteHost(String(p.companyWebsite || ""), initialValues?.companyWebsite || WWW_STORE_WEBSITE))
-        setCompanyTagline(String(p.companyTagline || companyTagline))
+        // Honic Market invoices no longer carry the old "ONLINE RETAIL" tag
+        const loadedTagline = String(p.companyTagline || companyTagline)
+        setCompanyTagline(/^online retail$/i.test(loadedTagline.trim()) ? "" : loadedTagline)
         setSignerName(String(p.signerName || signerName))
         setSignerTitle(String(p.signerTitle || "") === "Administrator" || !String(p.signerTitle || "").trim() ? "Abdulaziz Halekwa G." : String(p.signerTitle))
         setFooterPhone(String(p.footerPhone || footerPhone))
@@ -1965,6 +1974,9 @@ export default function AdminInvoicesPage({
             .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
             .brand { display: flex; align-items: center; gap: 14px; max-width: 58%; }
             .co { font-size: 18px; font-weight: 800; color: #111; letter-spacing: -0.02em; }
+            .dept { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+            .dept-name { font-size: 12px; font-weight: 800; color: #ea580c; letter-spacing: -0.01em; }
+            .dept-tag { font-size: 9px; font-weight: 800; color: #64748b; letter-spacing: 0.12em; text-transform: uppercase; padding-left: 6px; border-left: 1.5px solid #cbd5e1; }
             .tag { font-size: 10px; font-weight: 800; color: #374151; letter-spacing: 0.12em; text-transform: uppercase; margin-top: 2px; }
             .co-addr { margin-top: 8px; padding-left: 8px; border-left: 2px solid #e2e8f0; font-size: 10px; line-height: 1.55; color: #64748b; white-space: pre-line; }
             .doc-title-wrap { text-align: right; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; }
@@ -2127,7 +2139,7 @@ export default function AdminInvoicesPage({
                 ${logoHtml}
                 <div>
                   <div class="co">${escapeHtml(fromName || "Your company")}</div>
-                  <div class="tag">${escapeHtml(companyTagline || " ")}</div>
+                  ${fromDepartment.trim() ? `<div class="dept"><span class="dept-name">${escapeHtml(fromDepartment.trim())}</span>${companyTagline.trim() ? `<span class="dept-tag">${escapeHtml(companyTagline.trim())}</span>` : ""}</div>` : `<div class="tag">${escapeHtml(companyTagline || " ")}</div>`}
                   ${fromAddress.trim() ? `<div class="co-addr">${escapeHtml(fromAddress.trim())}</div>` : ""}
                 </div>
               </div>
@@ -2389,6 +2401,7 @@ export default function AdminInvoicesPage({
       clientPhone: billToPhone,
       clientAddress: billToAddress,
       fromName,
+      fromDepartment,
       fromEmail,
       fromPhone,
       fromAddress,
@@ -2696,6 +2709,15 @@ export default function AdminInvoicesPage({
                       placeholder="Your company"
                       className="text-lg font-extrabold leading-tight tracking-tight text-slate-900"
                     />
+                    {!isPreviewOnly || fromDepartment.trim() ? (
+                      <SheetField
+                        editable={!isPreviewOnly}
+                        value={fromDepartment}
+                        onChange={setFromDepartment}
+                        placeholder="Department (e.g. Honic Market)"
+                        className="mt-0.5 text-xs font-extrabold text-orange-600"
+                      />
+                    ) : null}
                     <SheetField
                       editable={!isPreviewOnly}
                       value={companyTagline}
