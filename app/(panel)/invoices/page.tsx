@@ -132,13 +132,13 @@ function documentKindLabels(kind: DocumentKind) {
     subtitle: isDelivery
       ? "Shipping document — not an invoice"
       : isQuote
-        ? "Price estimate — not a tax invoice"
+        ? "Supplier quotation — response to client RFQ"
         : "",
     numberLabel: isDelivery ? "Delivery note no :" : isQuote ? "Quotation no :" : "Invoice no :",
     billToLabel: isDelivery ? "Deliver to:" : isQuote ? "Quotation for:" : "Invoice to:",
     dueLabel: isDelivery ? "Delivery date:" : isQuote ? "Valid until:" : "Due:",
     issueDateLabel: isDelivery ? "Note date:" : isQuote ? "Quotation date:" : "Issue date:",
-    referenceLabel: isDelivery ? "Order / PO reference:" : isQuote ? "" : "Report Ref No :",
+    referenceLabel: isDelivery ? "Order / PO reference:" : isQuote ? "RFQ reference :" : "Report Ref No :",
     metaSection: isDelivery ? "Delivery details" : isQuote ? "Quotation meta" : "Invoice meta",
     numberField: isDelivery ? "Delivery Note #" : isQuote ? "Quotation #" : "Invoice #",
     grandTotalLabel: isDelivery ? "TOTAL VALUE :" : isQuote ? "QUOTED TOTAL :" : "GRAND TOTAL :",
@@ -767,6 +767,7 @@ export default function AdminInvoicesPage({
   const [discount, setDiscount] = useState(0)
   const [thankYouLine, setThankYouLine] = useState("Thank you for your business.")
   const [quotationScope, setQuotationScope] = useState("")
+  const [quotationSubject, setQuotationSubject] = useState("")
   const [itemsTableTitle, setItemsTableTitle] = useState("")
   const [referenceNumber, setReferenceNumber] = useState("")
   const [backorderedNote, setBackorderedNote] = useState("")
@@ -857,6 +858,7 @@ export default function AdminInvoicesPage({
         setThankYouLine(String(p.thankYouLine || thankYouLine))
         setTermsText(String(p.termsText || termsText))
         setQuotationScope(String(p.quotationScope || ""))
+        setQuotationSubject(String(p.quotationSubject || ""))
         setItemsTableTitle(String(p.itemsTableTitle || ""))
         setReferenceNumber(String(p.referenceNumber || p.linkedTechnicalReport || ""))
         setShowClientApproval(p.showClientApproval === true)
@@ -1219,7 +1221,7 @@ export default function AdminInvoicesPage({
     }
     let cancelled = false
     const timer = window.setTimeout(async () => {
-      const clientQs = documentKind === "invoice" ? `&clientName=${encodeURIComponent(clientName)}` : ""
+      const clientQs = documentKind === "invoice" || documentKind === "quotation" ? `&clientName=${encodeURIComponent(clientName)}` : ""
       const res = await fetch(`/api/invoices?nextNumber=${documentKind}${clientQs}`, { cache: "no-store", credentials: "include" })
       const data = await res.json().catch(() => null)
       if (!cancelled && res.ok && data?.invoiceNumber) setInvoiceNumber(String(data.invoiceNumber))
@@ -1869,11 +1871,11 @@ export default function AdminInvoicesPage({
       ? `<p class="sign-b"><img src="${signatureImage}" alt="" /></p>`
       : ""
     const stampBelowSignatureHtml = stampImage
-      ? `<p class="sign-stamp"><img src="${stampImage}" alt="" /></p>`
+      ? `<div class="sign-stamp-block"><img src="${stampImage}" alt="" /></div>`
       : ""
     const quoteScopeHtml =
       isQuotation && quotationScope.trim()
-        ? `<p class="quote-scope">${escapeHtml(quotationScope.trim())}</p>`
+        ? `<p class="quote-scope" style="white-space:pre-line;">${convertInlineBoldToHtml(quotationScope.trim())}</p>`
         : ""
     const quotePreparedFooterHtml = isQuotation
       ? `<p class="quote-prepared-footer">${escapeHtml(docLabels.preparedByLabel)} ${escapeHtml(preparedByFooter)}</p>`
@@ -1925,6 +1927,10 @@ export default function AdminInvoicesPage({
     const referenceHtml =
       docLabels.referenceLabel && referenceNumber.trim()
         ? `<p class="inv-date" style="margin-top:4px;">${escapeHtml(docLabels.referenceLabel)} ${escapeHtml(referenceNumber.trim())}</p>`
+        : ""
+    const quotationSubjectHtml =
+      isQuotation && quotationSubject.trim()
+        ? `<p class="inv-date" style="margin-top:4px;">Subject: ${escapeHtml(quotationSubject.trim())}</p>`
         : ""
     const backorderedHtml =
       isDeliveryNote && backorderedNote.trim()
@@ -2048,21 +2054,27 @@ export default function AdminInvoicesPage({
             .extra-note { margin: 8px 0 0; font-size: 10px; color: #334155; line-height: 1.45; }
             .foot {
               margin-top: 28px;
-              display: flex;
-              justify-content: space-between;
-              gap: 24px;
-              flex-wrap: wrap;
-              align-items: flex-end;
+              display: block;
               break-inside: avoid;
               page-break-inside: avoid;
             }
-            .terms { flex: 1; min-width: 200px; font-size: 12px; line-height: 1.5; color: #4b5563; }
+            .terms { width: 100%; font-size: 12px; line-height: 1.5; color: #4b5563; margin-bottom: 24px; }
             .terms h4 { font-size: 12px; font-weight: 800; color: #111; margin: 10px 0 4px; }
-            .sign { text-align: right; min-width: 150px; max-width: 170px; }
-            .sign-name { font-size: 18px; font-family: Georgia, 'Times New Roman', serif; font-style: italic; color: #1f2937; }
-            .sign-b { margin: 8px 0 0; padding: 0; text-align: right; }
+            .sign-block { border-top: 1px solid #94a3b8; padding-top: 12px; width: 100%; }
+            .sign-footer { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
+            .sign-prepared { flex: 1; min-width: 200px; max-width: 360px; text-align: left; }
+            .sign-stamp-wrap { flex-shrink: 0; margin-left: auto; text-align: right; max-width: 300px; }
+            .sign-lbl { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; margin: 16px 0 0; }
+            .sign-lbl:first-child { margin-top: 0; }
+            .sign-name { font-size: 18px; font-family: Georgia, 'Times New Roman', serif; font-style: italic; color: #1f2937; margin: 8px 0 0; }
+            .sign-b { margin: 8px 0 0; padding: 0; text-align: left; }
             .sign-b img { max-height: 64px; max-width: 170px; object-fit: contain; vertical-align: bottom; display: inline-block; }
-            .sign-t { font-size: 11px; color: #6b7280; }
+            .sign-stamp-block { margin: 8px 0 0; text-align: right; }
+            .sign-stamp-block img { max-height: 140px; max-width: 280px; object-fit: contain; }
+            .sign-t { font-size: 11px; color: #6b7280; margin-top: 4px; }
+            .sign-co { font-size: 11px; font-weight: 700; color: #0f172a; margin: 2px 0 0; }
+            .sign-dept { font-size: 10px; font-weight: 600; color: #ea580c; margin: 1px 0 0; }
+            .sign { text-align: left; max-width: 100%; margin-top: 0; }
             .bar { position: relative; margin-top: 24px; min-height: 1px; }
             .bar .line-bg { width: 100%; height: 0; border: 0; border-top: 1px solid #d1d5db; }
             .bar .line-accent { left: auto; right: 0; top: 0; width: 96px; height: 0; border: 0; border-top: 3px solid ${blue}; }
@@ -2079,10 +2091,10 @@ export default function AdminInvoicesPage({
             .quote-sub { font-size: 9px; font-weight: 700; color: #64748b; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 5px; text-align: right; }
             .quote-scope { font-size: 12px; color: #475569; margin: 6px 0 0; line-height: 1.45; }
             .quote-prepared-footer { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #64748b; text-align: center; line-height: 1.45; }
-            .quote-accept { margin-top: 14px; padding-top: 10px; border-top: 1px dashed #cbd5e1; text-align: right; }
+            .quote-accept { margin-top: 14px; padding-top: 10px; border-top: 1px dashed #cbd5e1; text-align: left; }
             .quote-accept-title { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #334155; margin: 0 0 8px; }
             .quote-accept-line { border-bottom: 1px solid #94a3b8; height: 22px; margin: 8px 0 4px; }
-            .quote-accept-lbl { font-size: 10px; color: #64748b; margin: 0; text-align: right; }
+            .quote-accept-lbl { font-size: 10px; color: #64748b; margin: 0; text-align: left; }
             .client-approve {
               margin-top: 20px;
               padding-top: 12px;
@@ -2165,6 +2177,7 @@ export default function AdminInvoicesPage({
               <div class="inv-meta">
                 <p class="inv-no">${escapeHtml(docLabels.numberLabel)} ${escapeHtml(invoiceNumber)}</p>
                 ${isDeliveryNote ? "" : referenceHtml}
+                ${quotationSubjectHtml}
                 <p class="inv-date">${escapeHtml(docLabels.issueDateLabel)} ${escapeHtml(formatLongDate(issueDate))}</p>
                 <p class="inv-date" style="color:#6b7280;margin-top:4px;">${escapeHtml(docLabels.dueLabel)} ${escapeHtml(formatLongDate(dueDate))}</p>
                 ${isDeliveryNote ? referenceHtml : ""}
@@ -2237,13 +2250,27 @@ export default function AdminInvoicesPage({
                 <h4>${escapeHtml(docLabels.termsHeading)}</h4>
                 <p style="margin:0;white-space:pre-line;">${convertInlineBoldToHtml(effectiveTerms || "—")}</p>
               </div>
-              <div class="sign">
-                ${isDeliveryNote ? `<p class="sign-name" style="font-size:11px;">Dispatched by: ${escapeHtml(signerName)}</p>` : `<p class="sign-name">${escapeHtml(signerName)}</p>`}
-                ${isDeliveryNote ? "" : `<p class="sign-t">${escapeHtml(signerTitle)}</p>`}
-                ${isDeliveryNote ? "" : signBoldSignatureHtml}
-                ${stampBelowSignatureHtml}
-                ${quoteAcceptHtml}
-                ${deliveryReceiptHtml}
+              <div class="sign-block">
+                ${
+                  isDeliveryNote
+                    ? `<p class="sign-lbl">Dispatched by</p>
+                <p class="sign-name" style="font-size:11px;">${escapeHtml(signerName)}</p>`
+                    : `<div class="sign-footer">
+                <div class="sign-prepared">
+                  <p class="sign-lbl">Prepared by</p>
+                  <p class="sign-name">${escapeHtml(signerName)}</p>
+                  ${signBoldSignatureHtml}
+                  <p class="sign-t">${escapeHtml(signerTitle)}</p>
+                  <p class="sign-co">${escapeHtml(fromName)}</p>
+                  ${fromDepartment.trim() ? `<p class="sign-dept">${escapeHtml(fromDepartment.trim())}</p>` : ""}
+                </div>
+                <div class="sign-stamp-wrap">
+                  <p class="sign-lbl">Company authorisation</p>
+                  ${stampBelowSignatureHtml}
+                </div>
+              </div>`
+                }
+                <div class="sign">${quoteAcceptHtml}${deliveryReceiptHtml}</div>
               </div>
             </div>
             ${invoiceClientAcceptHtml}
@@ -2415,6 +2442,7 @@ export default function AdminInvoicesPage({
       thankYouLine,
       termsText,
       quotationScope,
+      quotationSubject,
       itemsTableTitle,
       referenceNumber,
       linkedTechnicalReport: !isDeliveryNote && !isQuotation ? referenceNumber.trim() : undefined,
@@ -2847,6 +2875,22 @@ export default function AdminInvoicesPage({
                     <p className="mt-0.5 flex flex-wrap items-baseline justify-end gap-1 text-sm font-semibold text-slate-900">
                       <span>{docLabels.referenceLabel}</span>
                       <span>{referenceNumber || "—"}</span>
+                    </p>
+                  ) : null}
+                  {isQuotation && (!isPreviewOnly || quotationSubject.trim()) ? (
+                    <p className="mt-0.5 flex flex-wrap items-baseline justify-end gap-1 text-sm font-semibold text-slate-900">
+                      <span>Subject:</span>
+                      {isPreviewOnly ? (
+                        <span>{quotationSubject || "—"}</span>
+                      ) : (
+                        <SheetField
+                          editable
+                          value={quotationSubject}
+                          onChange={setQuotationSubject}
+                          placeholder="Supply of Workshop Tools and Equipment"
+                          className="text-right text-sm font-semibold text-slate-900"
+                        />
+                      )}
                     </p>
                   ) : null}
                   <p className="mt-1 flex flex-wrap items-center justify-end gap-1 text-sm text-slate-900">
@@ -3315,9 +3359,9 @@ export default function AdminInvoicesPage({
               </div>
               ) : null}
 
-              {/* Terms + signature */}
-              <div className="mt-2 grid grid-cols-1 gap-6 border-t border-slate-100 px-6 py-5 sm:grid-cols-[1fr_auto]">
-                <div className="text-xs leading-relaxed text-slate-600">
+              {/* Terms, then prepared by / authorisation (stacked like technical report) */}
+              <div className="mt-2 flex flex-col gap-6 border-t border-slate-100 px-6 py-5">
+                <div className="w-full text-xs leading-relaxed text-slate-600">
                   {isPreviewOnly ? (
                     <p className="font-extrabold text-slate-900">{effectiveThankYou}</p>
                   ) : (
@@ -3346,80 +3390,98 @@ export default function AdminInvoicesPage({
                     />
                   )}
                 </div>
-                <div className="w-full max-w-[280px] text-left sm:ml-auto sm:text-right">
-                  {isDeliveryNote ? (
-                    <p className="text-xs text-slate-600">Dispatched by: <span className="font-semibold text-slate-900">{signerName}</span></p>
-                  ) : (
-                  <>
-                  <SheetField
-                    editable={!isPreviewOnly}
-                    value={signerName}
-                    onChange={setSignerName}
-                    placeholder="Signer name"
-                    className="font-['Georgia',serif] text-lg italic text-slate-700 sm:text-right"
-                  />
-                  <SheetField
-                    editable={!isPreviewOnly}
-                    value={signerTitle}
-                    onChange={setSignerTitle}
-                    placeholder="Name"
-                    className="mt-1 text-xs font-semibold text-slate-800 sm:text-right"
-                  />
-                  {signatureImage ? (
-                    <div className="mt-2 flex justify-end">
-                      <img src={signatureImage} alt="" className="block h-16 w-auto max-w-[170px] object-contain" />
+                <div className="w-full border-t border-slate-400 pt-4">
+                  <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1 text-left">
+                      {isDeliveryNote ? (
+                        <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">Dispatched by</p>
+                      ) : (
+                        <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">Prepared by</p>
+                      )}
+                      {isDeliveryNote ? (
+                        <p className="text-xs text-slate-600">
+                          <span className="font-semibold text-slate-900">{signerName}</span>
+                        </p>
+                      ) : (
+                        <>
+                          <SheetField
+                            editable={!isPreviewOnly}
+                            value={signerName}
+                            onChange={setSignerName}
+                            placeholder="Signer name"
+                            className="mt-2 font-['Georgia',serif] text-lg italic text-slate-700"
+                          />
+                          {signatureImage ? (
+                            <div className="mt-2">
+                              <img src={signatureImage} alt="" className="block h-16 w-auto max-w-[170px] object-contain" />
+                            </div>
+                          ) : null}
+                          <SheetField
+                            editable={!isPreviewOnly}
+                            value={signerTitle}
+                            onChange={setSignerTitle}
+                            placeholder="Title / role"
+                            className="mt-1 text-xs text-slate-500"
+                          />
+                          <p className="text-xs font-bold text-slate-800">{fromName}</p>
+                          {fromDepartment.trim() ? <p className="text-[11px] font-semibold text-orange-600">{fromDepartment}</p> : null}
+                          {!isPreviewOnly ? (
+                            <div className="sheet-only-screen mt-1 flex gap-2">
+                              <input
+                                ref={signatureInputRef}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={handleSignatureUpload}
+                              />
+                              <button type="button" className="text-[10px] font-semibold text-[#184a96]" onClick={() => signatureInputRef.current?.click()}>
+                                {signatureImage ? "Change signature" : "Upload signature"}
+                              </button>
+                              {signatureImage ? (
+                                <button type="button" className="text-[10px] font-semibold text-slate-500" onClick={clearSignature}>
+                                  Clear
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </>
+                      )}
                     </div>
-                  ) : null}
-                  {!isPreviewOnly ? (
-                    <div className="sheet-only-screen mt-1 flex justify-end gap-2">
-                      <input
-                        ref={signatureInputRef}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handleSignatureUpload}
-                      />
-                      <button type="button" className="text-[10px] font-semibold text-[#184a96]" onClick={() => signatureInputRef.current?.click()}>
-                        {signatureImage ? "Change signature" : "Upload signature"}
-                      </button>
-                      {signatureImage ? (
-                        <button type="button" className="text-[10px] font-semibold text-slate-500" onClick={clearSignature}>
-                          Clear
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {stampImage ? (
-                    <img
-                      src={stampImage}
-                      alt=""
-                      className="ml-auto mt-2 block h-36 w-auto max-w-[280px] object-contain opacity-95"
-                    />
-                  ) : null}
-                  {!isPreviewOnly ? (
-                    <div className="sheet-only-screen mt-1 flex justify-end gap-2">
-                      <input ref={stampInputRef} type="file" accept="image/png,image/webp,image/*" className="hidden" onChange={handleStampUpload} />
-                      <button type="button" className="text-[10px] font-semibold text-[#184a96]" onClick={() => stampInputRef.current?.click()}>
-                        {stampImage ? "Change stamp" : "Upload stamp"}
-                      </button>
-                      {stampImage ? (
-                        <button type="button" className="text-[10px] font-semibold text-slate-500" onClick={clearStamp}>
-                          Clear
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  </>
-                  )}
+                    {!isDeliveryNote ? (
+                      <div className="shrink-0 text-right sm:max-w-[300px]">
+                        <p className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-slate-500">Company authorisation</p>
+                        {stampImage ? (
+                          <img
+                            src={stampImage}
+                            alt=""
+                            className="ml-auto mt-2 block h-36 w-auto max-w-[280px] object-contain opacity-95"
+                          />
+                        ) : null}
+                        {!isPreviewOnly ? (
+                          <div className="sheet-only-screen mt-1 flex justify-end gap-2">
+                            <input ref={stampInputRef} type="file" accept="image/png,image/webp,image/*" className="hidden" onChange={handleStampUpload} />
+                            <button type="button" className="text-[10px] font-semibold text-[#184a96]" onClick={() => stampInputRef.current?.click()}>
+                              {stampImage ? "Change stamp" : "Upload stamp"}
+                            </button>
+                            {stampImage ? (
+                              <button type="button" className="text-[10px] font-semibold text-slate-500" onClick={clearStamp}>
+                                Clear
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
                   {isQuotation ? (
-                    <div className="mt-4 border-t border-dashed border-slate-300 pt-3 text-right">
+                    <div className="mt-4 border-t border-dashed border-slate-300 pt-3 text-left">
                       <p className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-slate-700">{docLabels.acceptanceHeading}</p>
                       <p className="mt-3 text-[10px] text-slate-500">Signature</p>
-                      <div className="ml-auto mt-1 h-6 max-w-[220px] border-b border-slate-400" />
+                      <div className="mt-1 h-6 max-w-[220px] border-b border-slate-400" />
                     </div>
                   ) : null}
                   {isDeliveryNote ? (
-                    <div className="mt-4 border-t border-dashed border-slate-300 pt-3 text-right">
+                    <div className="mt-4 border-t border-dashed border-slate-300 pt-3 text-left">
                       <p className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-slate-700">{docLabels.acceptanceHeading}</p>
                       <p className="mt-3 text-[10px] text-slate-500">Received by (print name)</p>
                       <div className="ml-auto mt-1 h-6 max-w-[220px] border-b border-slate-400" />
@@ -3523,11 +3585,6 @@ export default function AdminInvoicesPage({
                     />
                   </div>
                 </div>
-                {isQuotation ? (
-                  <p className="mt-3 border-t border-slate-200 pt-3 text-center text-[11px] leading-relaxed text-slate-500">
-                    {docLabels.preparedByLabel} {preparedByFooter}
-                  </p>
-                ) : null}
               </div>
               </div>
             </div>

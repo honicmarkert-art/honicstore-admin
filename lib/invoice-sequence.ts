@@ -19,8 +19,16 @@ export function invoiceNumberSeries(documentKind: string | undefined, year: numb
     return { pattern: new RegExp(`^AGR-${year}-(\\d+)$`), prefix, format: (value) => `${prefix}${value}` }
   }
   if (documentKind === "quotation") {
-    const prefix = `QT-${year}-`
-    return { pattern: new RegExp(`^QT-${year}-(\\d+)$`), prefix, format: (value) => `${prefix}${value}` }
+    const initials = clientInitials(clientName)
+    const mark = initials ? `${initials}-HCIR` : "HCIR"
+    const prefix = `QT-${year}-${mark}-`
+    return {
+      pattern: new RegExp(`^QT-${year}-(?:.*-)?HCIR-(\\d+)$`),
+      prefix,
+      // One running number for all clients: search every quotation of the year, not just these initials
+      searchPrefix: `QT-${year}-`,
+      format: (value) => `${prefix}${value}`,
+    }
   }
   if (documentKind === "delivery_note") {
     const prefix = `DN-${year}-`
