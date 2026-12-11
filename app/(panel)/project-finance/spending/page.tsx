@@ -23,13 +23,11 @@ function Spending() {
   const out = useMemo(() => (data?.ledger || []).filter((e) => e.direction === 'out'), [data])
   return (
     <>
-      <FinanceHeader title="Project spending" text="Money paid out for projects: components, prototype, service, people paid and other costs, with the receipt." />
+      <FinanceHeader title="Project spending" text="Money paid out for a project, or for Other (not for one project), with the receipt and the account that recorded it." />
       {error && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <Card title="Record spending" className="self-start">
-          {!data ? <div className="h-72 animate-pulse rounded-xl bg-slate-100" /> : projects.length === 0
-            ? <p className="text-sm text-slate-500">No projects in this project year. Choose another year above, or create the project in Honic Projects first.</p>
-            : <ProjectSpendingForm projects={projects} onSaved={reload} />}
+          {!data ? <div className="h-72 animate-pulse rounded-xl bg-slate-100" /> : <ProjectSpendingForm projects={projects} onSaved={reload} />}
         </Card>
         {data && <FinanceLedger entries={out} title="Spending" fileName="honic-projects-spending.xlsx" onChanged={reload} />}
       </div>

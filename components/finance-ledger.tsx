@@ -40,15 +40,15 @@ export function FinanceLedger({ entries, title = 'Money in & out', showProject =
   const remove = async (e: LedgerEntry) => {
     if (!confirm(`Remove this ${e.ref.toLowerCase()} cost of ${tsh(e.amount)}? It stays in the security log.`)) return
     setBusy(e.id); setMsg(null)
-    try { await send(`/api/projects/${e.projectId}/costs?cost=${e.id.replace(/^out-/, '')}`, 'DELETE'); setMsg({ tone: 'ok', text: 'Cost removed.' }); onChanged() }
+    try { await send(e.projectId ? `/api/projects/${e.projectId}/costs?cost=${e.id.replace(/^out-/, '')}` : `/api/project-finance/costs?cost=${e.id.replace(/^out-/, '')}`, 'DELETE'); setMsg({ tone: 'ok', text: 'Cost removed.' }); onChanged() }
     catch (err) { setMsg({ tone: 'error', text: err instanceof Error ? err.message : 'Could not remove' }) } finally { setBusy(null) }
   }
   const excel = () => downloadExcel(fileName, [{
     sheet: 'Money in & out',
     rows: [
-      ['Date', 'Project', 'In / out', 'Type / invoice', 'Paid to / supplier', 'Paid by', 'Note', 'Money in (TSh)', 'Money out (TSh)', 'Balance (TSh)'],
-      ...[...shown].reverse().map((e) => [e.date, e.project, e.direction === 'in' ? 'In' : 'Out', e.ref, e.payee || e.supplier, e.paidVia ? PAID_VIA_LABEL[e.paidVia as PaidVia] || e.paidVia : '', e.note, e.direction === 'in' ? e.amount : null, e.direction === 'out' ? e.amount : null, e.balance]),
-      [], ['Total', '', '', '', '', '', '', moneyIn, moneyOut, moneyIn - moneyOut],
+      ['Date', 'Project', 'In / out', 'Type / invoice', 'Paid to / supplier', 'Paid by', 'Note', 'Recorded by', 'Money in (TSh)', 'Money out (TSh)', 'Balance (TSh)'],
+      ...[...shown].reverse().map((e) => [e.date, e.project, e.direction === 'in' ? 'In' : 'Out', e.ref, e.payee || e.supplier, e.paidVia ? PAID_VIA_LABEL[e.paidVia as PaidVia] || e.paidVia : '', e.note, e.by, e.direction === 'in' ? e.amount : null, e.direction === 'out' ? e.amount : null, e.balance]),
+      [], ['Total', '', '', '', '', '', '', '', moneyIn, moneyOut, moneyIn - moneyOut],
     ],
   }]).catch((err) => setMsg({ tone: 'error', text: err instanceof Error ? err.message : 'Could not make the file' }))
 
@@ -76,7 +76,7 @@ export function FinanceLedger({ entries, title = 'Money in & out', showProject =
                 {e.direction === 'in' ? <ArrowDownLeft className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> : <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />}
                 <span className="min-w-0">{e.invoiceId
                   ? <>Payment on <Link href={editorHref('invoice', 'project', e.invoiceId, 'preview')} className="font-semibold text-sky-700 underline-offset-2 hover:underline">{e.ref}</Link>{[e.note].filter(Boolean).map((n) => ` · ${n}`)}</>
-                  : what(e)}{e.paidVia && <span className="block text-xs text-slate-500">{PAID_VIA_LABEL[e.paidVia as PaidVia] || e.paidVia}</span>}</span>
+                  : what(e)}{(e.paidVia || e.by) && <span className="block text-xs text-slate-500">{[e.paidVia && (PAID_VIA_LABEL[e.paidVia as PaidVia] || e.paidVia), e.by && `recorded by ${e.by}`].filter(Boolean).join(' · ')}</span>}</span>
               </span>
             </td>
             <td className={`${td} whitespace-nowrap tabular-nums text-emerald-700`}>{e.direction === 'in' ? tsh(e.amount) : ''}</td>

@@ -27,6 +27,8 @@ export type LedgerEntry = {
   ref: string; kind: CostKind | null
   /** in: the invoice the payment was made on */
   invoiceId: string | null
+  /** out: the account that recorded the cost */
+  by: string
   supplier: string; payee: string; paidVia: string | null; note: string; receipt: string | null
 }
 
@@ -34,7 +36,8 @@ export type FinanceData = {
   year: number | null
   projects: FinanceProject[]
   ledger: LedgerEntry[]
-  totals: { invoiced: number; received: number; owed: number; spent: number; profit: number; cash: number; budget: number; spentBy: Record<CostKind, number> }
+  /** spent / profit / cash include general costs (not for one project); general shows those alone */
+  totals: { invoiced: number; received: number; owed: number; spent: number; profit: number; cash: number; budget: number; spentBy: Record<CostKind, number>; general: { spent: number; spentBy: Record<CostKind, number> } }
 }
 
 /** project year of a date (Sep 1 – Oct 31 of the next year; see lib/project-year.ts) */

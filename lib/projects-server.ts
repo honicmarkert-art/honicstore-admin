@@ -23,7 +23,7 @@ export async function loadProjects(db: SupabaseClient, opts: { id?: string; year
   // all four reads at once (one round trip of waiting instead of four)
   let pq = db.from('projects').select('*').order('created_at', { ascending: false }).limit(5000)
   let dq = db.from('invoices').select('id, project_id, document_kind, invoice_number, grand_total, tax_amount, is_void, is_hidden, issue_date, due_date, created_at, tables:payload->projectTables').not('project_id', 'is', null).limit(10000)
-  let cq = db.from('project_costs').select('id, project_id, kind, amount, spent_on, note, supplier, paid_via, receipt_url, payee, created_at').order('spent_on', { ascending: false }).limit(20000)
+  let cq = db.from('project_costs').select('id, project_id, kind, amount, spent_on, note, supplier, paid_via, receipt_url, payee, created_by, created_at').order('spent_on', { ascending: false }).limit(20000)
   let payq = db.from('document_payments').select('invoice_id, amount, invoices!inner(project_id)').not('invoices.project_id', 'is', null).limit(20000)
   let bq = db.from('project_budgets').select('project_id, kind, amount').limit(20000)
   if (opts.id) { bq = bq.eq('project_id', opts.id); pq = pq.eq('id', opts.id); dq = dq.eq('project_id', opts.id); cq = cq.eq('project_id', opts.id); payq = payq.eq('invoices.project_id', opts.id) }
@@ -31,7 +31,7 @@ export async function loadProjects(db: SupabaseClient, opts: { id?: string; year
   if (pr.error) throw pr.error
   const list = ((pr.data || []) as ProjectRow[]).filter((p) => !opts.year || inProjectYear(p.start_date || p.created_at, opts.year))
   type Doc = { id: string; project_id: string; document_kind: string; invoice_number: string | null; grand_total: number; tax_amount: number; is_void: boolean; is_hidden: boolean; issue_date: string | null; due_date: string | null; created_at: string; tables: unknown }
-  type Cost = { id: string; project_id: string; kind: CostKind; amount: number; spent_on: string; note: string; supplier: string; paid_via: string | null; receipt_url: string | null; payee: string; created_at: string }
+  type Cost = { id: string; project_id: string; kind: CostKind; amount: number; spent_on: string; note: string; supplier: string; paid_via: string | null; receipt_url: string | null; payee: string; created_by: string | null; created_at: string }
   const docs = (dr.data || []) as Doc[]
   const costs = (cr.data || []) as Cost[]
   const paidBy = new Map<string, number>()

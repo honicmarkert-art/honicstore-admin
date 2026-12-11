@@ -1,6 +1,5 @@
 import { withAdmin, adminJson, adminError, readBody } from '@/lib/route'
-import { z } from '@/lib/zod'
-import { COST_KINDS, PAID_VIA } from '@/lib/projects'
+import { CostInput } from '@/lib/project-cost-schema'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -8,18 +7,7 @@ export const runtime = 'nodejs'
 type P = { id: string }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const Cost = z.object({
-  kind: z.enum(COST_KINDS),
-  amount: z.number().positive('Enter the amount').max(10_000_000_000),
-  spent_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick the date'),
-  note: z.string().trim().max(300).default(''),
-  supplier: z.string().trim().max(160).default(''),
-  paid_via: z.enum(PAID_VIA).nullable().optional(),
-  /** a receipt photo uploaded through /api/upload (folder receipts) */
-  receipt_url: z.string().trim().max(500).regex(/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/product-images\/admin\/receipts\//, 'Upload the receipt again').nullable().optional(),
-  /** who was paid (needed for "People paid") */
-  payee: z.string().trim().max(160).default(''),
-}).refine((c) => c.kind !== 'people' || c.payee.length > 0, { message: 'Enter who was paid', path: ['payee'] })
+const Cost = CostInput
 
 /** POST /api/projects/[id]/costs -> record money spent on the project. */
 export const POST = withAdmin<P>(async ({ db, params, request, user, audit }) => {

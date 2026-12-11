@@ -6,6 +6,9 @@ import { ImagePlus, X } from 'lucide-react'
 import { Btn, Field, Notice, input, send, uploadImage } from '@/components/kit'
 import { COST_KINDS, COST_LABEL, PAID_VIA, PAID_VIA_LABEL, type CostKind, type PaidVia } from '@/lib/projects'
 
+/** project choice for money not spent on one project */
+const GENERAL = 'general'
+
 const today = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10)
 
 export function ProjectSpendingForm({ projects, projectId, onSaved }: { projects?: { id: string; name: string }[]; projectId?: string; onSaved: () => void }) {
@@ -24,12 +27,13 @@ export function ProjectSpendingForm({ projects, projectId, onSaved }: { projects
   }
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!f.project) return setMsg({ tone: 'error', text: 'Choose the project.' })
+    if (!f.project) return setMsg({ tone: 'error', text: 'Choose the project, or Other.' })
+    if (f.project === GENERAL && !f.note.trim()) return setMsg({ tone: 'error', text: 'Write what it was for in the note.' })
     if (!(amount > 0)) return setMsg({ tone: 'error', text: 'Enter the amount.' })
     if (people && !f.payee.trim()) return setMsg({ tone: 'error', text: 'Enter who was paid.' })
     setBusy('save'); setMsg(null)
     try {
-      await send(`/api/projects/${f.project}/costs`, 'POST', {
+      await send(f.project === GENERAL ? '/api/project-finance/costs' : `/api/projects/${f.project}/costs`, 'POST', {
         kind: f.kind, amount, spent_on: f.spent_on, note: f.note, supplier: people ? '' : f.supplier, payee: people ? f.payee : '',
         paid_via: f.paid_via, receipt_url: f.receipt_url || null,
       })
@@ -46,6 +50,7 @@ export function ProjectSpendingForm({ projects, projectId, onSaved }: { projects
           <select className={input} value={f.project} onChange={(e) => set('project', e.target.value)} required>
             <option value="">Choose a project…</option>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <option value={GENERAL}>Other (not for one project): office, transport, tools…</option>
           </select>
         </Field>
       )}
@@ -57,7 +62,7 @@ export function ProjectSpendingForm({ projects, projectId, onSaved }: { projects
         {people
           ? <Field label="Who was paid" className="sm:col-span-2" hint="e.g. the technician or partner, and their part of the work in the note"><input className={input} value={f.payee} maxLength={160} onChange={(e) => set('payee', e.target.value)} required /></Field>
           : <Field label="Supplier / shop" className="sm:col-span-2"><input className={input} value={f.supplier} maxLength={160} onChange={(e) => set('supplier', e.target.value)} placeholder="optional" /></Field>}
-        <Field label="Note" className="sm:col-span-2"><input className={input} value={f.note} maxLength={300} onChange={(e) => set('note', e.target.value)} placeholder="what it was for (optional)" /></Field>
+        <Field label="Note" className="sm:col-span-2"><input className={input} value={f.note} maxLength={300} onChange={(e) => set('note', e.target.value)} placeholder={f.project === GENERAL ? 'what it was for (needed)' : 'what it was for (optional)'} required={f.project === GENERAL} /></Field>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         {f.receipt_url ? (

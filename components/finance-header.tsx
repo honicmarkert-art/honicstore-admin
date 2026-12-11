@@ -8,10 +8,8 @@ import { currentProjectYear, projectYearOptions, projectYearSpan } from '@/lib/p
 
 const TABS = [
   { href: '/project-finance', label: 'Overview', exact: true },
-  { href: '/project-finance/ledger', label: 'Money in & out' },
   { href: '/project-finance/invoices', label: 'Invoices' },
   { href: '/project-finance/spending', label: 'Spending' },
-  { href: '/project-finance/reports', label: 'Reports' },
 ]
 
 /** the chosen project year: a year, or null for all years */
@@ -32,7 +30,7 @@ export function FinanceHeader({ title, text, children }: { title: string; text?:
   const on = (t: (typeof TABS)[number]) => (t.exact ? pathname === t.href : pathname === t.href || pathname.startsWith(`${t.href}/`))
   return (
     <>
-      {/* printing (Reports → Print / PDF): only the page itself, no menu or buttons */}
+      {/* printing: only the page itself, no menu or buttons */}
       <style>{`@media print { aside, header, nav, .no-print { display: none !important } .lg\\:pl-64 { padding-left: 0 !important } main { max-width: none !important; padding: 0 !important } body { background: #fff !important } }`}</style>
       <PageHeader title={title} text={text}>
         <label className="no-print flex items-center gap-2 text-sm text-slate-600">
