@@ -13,7 +13,7 @@ import { GlobalSearch } from '@/components/global-search'
 import { clearAdminCache } from '@/components/kit'
 import { documentsPage, ownerOnlyPage, roleLabel, type AdminRole } from '@/lib/roles'
 import {
-  ArrowLeft, BarChart3, Boxes, Plane, ExternalLink, FileText, FolderKanban, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
+  ArrowLeft, BarChart3, Boxes, Plane, ExternalLink, FileText, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
   MessageSquare, Package, ShieldCheck, ShoppingCart, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent, Landmark } from 'lucide-react'
 
 /** Back: the page you came from in the admin; opened directly, it goes one level up instead. */
@@ -59,8 +59,7 @@ const NAV: { group: string; items: { href: string; label: string; icon: React.El
   ] },
   { group: 'Documents', items: [
     { href: '/documents', label: 'Documents', icon: FileText, also: ['/invoices', '/delivery-notes', '/technical-reports'] },
-    { href: '/projects', label: 'Honic Projects', icon: FolderKanban },
-    { href: '/project-finance', label: 'Project finance', icon: Landmark },
+    { href: '/project-finance', label: 'Project finance', icon: Landmark, also: ['/projects/'] },
   ] },
   { group: 'Marketing', items: [
     { href: '/ads', label: 'Ads & banners', icon: ImageIcon },
