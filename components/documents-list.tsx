@@ -134,7 +134,7 @@ function SummaryCards({ kinds, kind, s, onKind }: { kinds: DocKind[]; kind: Kind
     const i = s?.invoices
     const c = s?.confirmation
     return (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="Invoiced" value={v(money(s?.total || 0))} hint={s ? `${s.count} invoices · ${s.clients} clients` : ''} icon={<Wallet className="h-4 w-4" />} />
         <Stat label="Confirmed" value={v(money(c?.confirmed || 0))} hint={c ? `${c.confirmedCount} confirmed by the client` : ''} tone="emerald" icon={<BadgeCheck className="h-4 w-4" />} />
         <Stat label="Prepared" value={v(money(c?.prepared || 0))} hint={c ? `${c.preparedCount} waiting for confirmation` : ''} tone="sky" icon={<CircleDashed className="h-4 w-4" />} />
