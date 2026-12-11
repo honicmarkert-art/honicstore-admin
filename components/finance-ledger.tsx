@@ -3,7 +3,7 @@
 /** Money in and out as one statement: filters, running balance (of what is shown), receipts and Excel download. */
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownLeft, ArrowUpRight, FileSpreadsheet, Receipt, Trash2 } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, FileSpreadsheet, Receipt, Search, Trash2, X } from 'lucide-react'
 import { Btn, Card, Empty, Notice, Table, input, send, td, tsh } from '@/components/kit'
 import { downloadExcel } from '@/components/finance-header'
 import { COST_KINDS, COST_LABEL, PAID_VIA_LABEL, type CostKind, type PaidVia } from '@/lib/projects'
@@ -18,22 +18,32 @@ export function FinanceLedger({ entries, title = 'Money in & out', showProject =
   const [kind, setKind] = useState<'all' | CostKind>('all')
   const [month, setMonth] = useState('all')
   const [project, setProject] = useState('all')
+  const [q, setQ] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const months = useMemo(() => [...new Set(entries.map((e) => e.date.slice(0, 7)))].sort().reverse(), [entries])
   const projects = useMemo(() => [...new Map(entries.map((e) => [e.projectId, e.project])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [entries])
+
+  // every filter but the type (the type pills show how many each would give)
+  const term = q.trim().toLowerCase()
+  const pass = (e: LedgerEntry) => (spendingOnly ? e.direction === 'out' : dir === 'all' || e.direction === dir)
+    && (month === 'all' || e.date.startsWith(month)) && (project === 'all' || e.projectId === project)
+    && (!term || [e.ref, e.project, e.payee, e.supplier, e.note, e.by].some((x) => x && x.toLowerCase().includes(term)))
+  const typeCount = (k: 'all' | CostKind) => entries.filter((e) => pass(e) && (k === 'all' || e.kind === k)).length
+  const filtered = kind !== 'all' || month !== 'all' || project !== 'all' || dir !== 'all' || !!term
+  const clear = () => { setKind('all'); setMonth('all'); setProject('all'); setDir('all'); setQ('') }
 
   // the balance is counted again for what is shown, oldest first; the list shows newest first
   const shown = useMemo(() => {
     const out: LedgerEntry[] = []
     let bal = 0
     for (const e of entries) {
-      if (!((dir === 'all' || e.direction === dir) && (kind === 'all' || e.kind === kind) && (month === 'all' || e.date.startsWith(month)) && (project === 'all' || e.projectId === project))) continue
+      if (!(pass(e) && (kind === 'all' || e.kind === kind))) continue
       bal += e.direction === 'in' ? e.amount : -e.amount
       out.push({ ...e, balance: bal })
     }
     return out.reverse()
-  }, [entries, dir, kind, month, project])
+  }, [entries, dir, kind, month, project, term, spendingOnly]) // eslint-disable-line react-hooks/exhaustive-deps
   const moneyIn = shown.filter((e) => e.direction === 'in').reduce((a, e) => a + e.amount, 0)
   const moneyOut = shown.filter((e) => e.direction === 'out').reduce((a, e) => a + e.amount, 0)
 
@@ -62,23 +72,49 @@ export function FinanceLedger({ entries, title = 'Money in & out', showProject =
 
   return (
     <Card title={title} pad={false} action={<Btn small onClick={excel} disabled={!shown.length} className="no-print"><FileSpreadsheet className="h-4 w-4" /> Excel</Btn>}>
-      <div className="no-print flex flex-wrap gap-2 border-b border-slate-100 px-5 py-3">
-        {!spendingOnly && <select className={`${input} w-auto py-1.5`} value={dir} onChange={(e) => setDir(e.target.value as typeof dir)} aria-label="Money in or out"><option value="all">In and out</option><option value="in">Money in</option><option value="out">Money out</option></select>}
-        <select className={`${input} w-auto py-1.5`} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="Cost type"><option value="all">All types</option>{COST_KINDS.map((k) => <option key={k} value={k}>{COST_LABEL[k]}</option>)}</select>
-        <select className={`${input} w-auto py-1.5`} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month"><option value="all">All months</option>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</select>
-        {showProject && projects.length > 1 && <select className={`${input} w-auto max-w-[16rem] py-1.5`} value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project"><option value="all">All projects</option>{projects.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
-      </div>
-      {spendingOnly ? (
-        <div className="border-b border-slate-100 px-5 py-3 text-sm">
-          <span className="block text-xs text-slate-500">Total spent{shown.length ? ` · ${shown.length} cost${shown.length === 1 ? '' : 's'}` : ''}</span><b className="tabular-nums text-red-600">{tsh(moneyOut)}</b>
+      {/* filters */}
+      <div className="no-print space-y-3 border-b border-slate-100 bg-slate-50/60 p-4">
+        {(spendingOnly || dir !== 'in') && (
+          <div role="group" aria-label="Cost type" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+            {(['all', ...COST_KINDS] as const).map((k) => {
+              const on = kind === k, n = typeCount(k)
+              return (
+                <button key={k} type="button" aria-pressed={on} onClick={() => setKind(k)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-semibold transition ${on ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:text-slate-900'}`}>
+                  {k === 'all' ? 'All types' : COST_LABEL[k]}
+                  <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${on ? 'bg-white/20' : 'bg-slate-100 text-slate-500'}`}>{n}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative min-w-[200px] flex-1">
+            <span className="sr-only">Search</span>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search supplier, person, note…" className={`${input} py-2 pl-10`} />
+          </label>
+          {!spendingOnly && <select className={`${input} w-auto py-2`} value={dir} onChange={(e) => setDir(e.target.value as typeof dir)} aria-label="Money in or out"><option value="all">In and out</option><option value="in">Money in</option><option value="out">Money out</option></select>}
+          <select className={`${input} w-auto py-2`} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month"><option value="all">All months</option>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</select>
+          {showProject && projects.length > 1 && <select className={`${input} w-auto py-2 max-w-[16rem]`} value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project"><option value="all">All projects</option>{projects.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
+          {filtered && <button type="button" onClick={clear} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-semibold text-slate-500 hover:bg-white hover:text-slate-900"><X className="h-4 w-4" /> Clear</button>}
         </div>
-      ) : <div className="grid grid-cols-3 gap-2 border-b border-slate-100 px-5 py-3 text-sm">
-        <span><span className="block text-xs text-slate-500">Money in</span><b className="tabular-nums text-emerald-700">{tsh(moneyIn)}</b></span>
-        <span><span className="block text-xs text-slate-500">Money out</span><b className="tabular-nums text-red-600">{tsh(moneyOut)}</b></span>
-        <span><span className="block text-xs text-slate-500">Balance</span><b className={`tabular-nums ${moneyIn - moneyOut < 0 ? 'text-red-600' : ''}`}>{tsh(moneyIn - moneyOut)}</b></span>
-      </div>}
+      </div>
+      {/* summary of what is shown */}
+      {spendingOnly ? (
+        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-100 px-5 py-3">
+          <span><span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">Total spent</span><b className="text-xl tabular-nums text-red-600">{tsh(moneyOut)}</b></span>
+          <span className="text-sm text-slate-500">{shown.length} cost{shown.length === 1 ? '' : 's'}{filtered ? ' match the filters' : ''}</span>
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-2 border-b border-slate-100 px-5 py-3 text-sm">
+          <span><span className="block text-xs text-slate-500">Money in</span><b className="tabular-nums text-emerald-700">{tsh(moneyIn)}</b></span>
+          <span><span className="block text-xs text-slate-500">Money out</span><b className="tabular-nums text-red-600">{tsh(moneyOut)}</b></span>
+          <span><span className="block text-xs text-slate-500">Balance</span><b className={`tabular-nums ${moneyIn - moneyOut < 0 ? 'text-red-600' : ''}`}>{tsh(moneyIn - moneyOut)}</b></span>
+        </div>
+      )}
       {msg && <div className="px-5 pt-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
-      <Table head={['Date', ...(showProject ? ['Project'] : []), 'What', ...(spendingOnly ? ['Amount'] : ['In', 'Out', 'Balance']), '']} empty={!shown.length ? <Empty>Nothing recorded for this choice.</Empty> : undefined}>
+      <Table head={['Date', ...(showProject ? ['Project'] : []), 'What', ...(spendingOnly ? ['Amount'] : ['In', 'Out', 'Balance']), '']} empty={!shown.length ? <Empty>{filtered ? 'Nothing matches these filters.' : 'Nothing recorded yet.'}</Empty> : undefined}>
         {shown.map((e) => (
           <tr key={e.id}>
             <td className={`${td} whitespace-nowrap text-slate-600`}>{date(e.date)}</td>
