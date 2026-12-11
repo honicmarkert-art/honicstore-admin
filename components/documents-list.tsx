@@ -239,6 +239,11 @@ function DocumentsInner({ scope, financeYear, startKind, noTitle }: { scope: Doc
     if (d.confirmed && !window.confirm(`Mark ${name(d)} as not confirmed? It goes back to Prepared.`)) return
     run(d, () => send(`/api/invoices/${d.id}`, 'PATCH', { confirmed: !d.confirmed }), d.confirmed ? `${name(d)} is back to Prepared.` : `${name(d)} is confirmed.`)
   }
+  const voidDoc = (d: Doc) => {
+    const reason = window.prompt(`Void ${name(d)}?\n\nIt stays in your records marked VOID, keeps its number, stops counting in totals and can no longer be edited. This cannot be undone.\n\nReason (optional):`, '')
+    if (reason === null) return
+    run(d, () => send(`/api/invoices/${d.id}?reason=${encodeURIComponent(reason.trim().slice(0, 200))}`, 'DELETE'), `${name(d)} is void. Find it under the Void filter.`)
+  }
   const deleteDoc = (d: Doc) => {
     if (!window.confirm(`Delete ${name(d)}${d.client_name ? ` for ${d.client_name}` : ''} permanently?\n\nIt is removed from the records and cannot be brought back. An invoice with payments recorded cannot be deleted until its payments are removed.`)) return
     run(d, () => send(`/api/invoices/${d.id}?erase=1`, 'DELETE'), `${name(d)} was deleted.`)
@@ -277,6 +282,7 @@ function DocumentsInner({ scope, financeYear, startKind, noTitle }: { scope: Doc
       {!d.is_void && <Link href={editorHref(d.document_kind, d.dashboard_scope, d.id, 'edit')} className={iconBtn} aria-label="Edit" title="Edit"><Pencil className="h-4 w-4" /></Link>}
       {isOwner && d.document_kind === 'invoice' && <Link href={paymentsHref(d.dashboard_scope, d.id)} className={iconBtn} aria-label="Payments" title="Payments"><Wallet className="h-4 w-4" /></Link>}
       {d.is_hidden && !d.is_void && <button type="button" disabled={busy === d.id} onClick={() => showAgain(d)} className="ml-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50">Show</button>}
+      {isOwner && !d.is_void && <button type="button" disabled={busy === d.id} onClick={() => voidDoc(d)} className={`${iconBtn} hover:!bg-orange-50 hover:!text-orange-600`} aria-label="Void" title="Void: keep it and its number, stop counting it"><Ban className="h-4 w-4" /></button>}
       {isOwner && <button type="button" disabled={busy === d.id} onClick={() => deleteDoc(d)} className={`${iconBtn} hover:!bg-red-50 hover:!text-red-600`} aria-label="Delete" title="Delete permanently"><Trash2 className="h-4 w-4" /></button>}
     </span>
   )
