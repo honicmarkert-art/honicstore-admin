@@ -9,10 +9,6 @@ import { ProjectYearProvider, useProjectYear } from '@/contexts/project-year-con
 import { projectYearLabel, projectYearSpan } from '@/lib/project-year'
 
 const TABS = [
-  { name: 'Overview', href: '/projects', exact: true },
-  { name: 'Projects', href: '/projects/list', match: /^\/projects\/(list|[0-9a-f-]{36})/ },
-  { name: 'New invoice', href: '/projects/invoice' },
-  { name: 'New delivery note', href: '/projects/delivery-note' },
   { name: 'Documents', href: '/projects/documents' },
 ]
 
@@ -36,7 +32,7 @@ export default function ProjectsLayout({ children }: { children: React.ReactNode
   const pathname = usePathname()
   const docs = useCanDocuments()
   const tabs = TABS.filter((t) => docs || !documentsPage(t.href)) // document tabs only for accounts allowed documents
-  const on = (t: (typeof TABS)[number]) => ('exact' in t && t.exact ? pathname === t.href : 'match' in t && t.match ? t.match.test(pathname) : pathname.startsWith(t.href))
+  const on = (t: (typeof TABS)[number]) => pathname.startsWith(t.href)
   return (
     <ProjectYearProvider>
       <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
