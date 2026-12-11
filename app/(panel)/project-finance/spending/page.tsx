@@ -29,7 +29,7 @@ function Spending() {
         <Card title="Record spending" className="self-start">
           {!data ? <div className="h-72 animate-pulse rounded-xl bg-slate-100" /> : <ProjectSpendingForm projects={projects} onSaved={reload} />}
         </Card>
-        {data && <FinanceLedger entries={out} title="Spending" fileName="honic-projects-spending.xlsx" onChanged={reload} />}
+        {data && <FinanceLedger entries={out} title="Money used" spendingOnly fileName="honic-projects-spending.xlsx" onChanged={reload} />}
       </div>
     </>
   )
