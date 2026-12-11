@@ -46,6 +46,7 @@ type PackageDraft = {
   blocks: PackageBlock[]
   fromName: string
   companyTagline: string
+  fromDepartment: string
   fromAddress: string
   companyWebsite: string
   footerPhone: string
@@ -102,8 +103,9 @@ function companyDefaults(): Omit<PackageDraft, "id" | "invoiceNumber" | "clientN
     currency: "TZS",
     taxRate: 0,
     discount: 0,
-    fromName: "Honic Market",
-    companyTagline: "ONLINE RETAIL",
+    fromName: "Honic Company Limited",
+    companyTagline: "Engineering & Technologies",
+    fromDepartment: "Honic Market",
     fromAddress: COMPANY_ADDRESS_DEFAULT,
     companyWebsite: WWW_STORE_WEBSITE,
     footerPhone: "+255 786 957 939",
@@ -156,8 +158,10 @@ function draftFromInvoice(invoice: any): PackageDraft {
     taxRate: Number(payload.taxRate || 0),
     discount: Number(payload.discount || 0),
     blocks: blocksFromItems(payload.items),
-    fromName: String(payload.fromName || defaults.fromName),
-    companyTagline: String(payload.companyTagline || defaults.companyTagline),
+    // saved under the old header ("Honic Market" / "ONLINE RETAIL"): the company, the tagline, then the department
+    fromName: /^honic (market|store|company store)$/i.test(String(payload.fromName || "").trim()) ? defaults.fromName : String(payload.fromName || defaults.fromName),
+    companyTagline: /^online retail$/i.test(String(payload.companyTagline || "").trim()) ? defaults.companyTagline : String(payload.companyTagline || defaults.companyTagline),
+    fromDepartment: String(payload.fromDepartment || defaults.fromDepartment),
     fromAddress: String(payload.fromAddress || defaults.fromAddress),
     companyWebsite: invoiceWebsiteHost(String(payload.companyWebsite || ""), defaults.companyWebsite),
     footerPhone: String(payload.footerPhone || defaults.footerPhone),
@@ -252,7 +256,10 @@ function buildPackageHtml(draft: PackageDraft): string {
     .brand { display: flex; gap: 12px; align-items: center; }
     .brand img { width: 64px; height: 64px; object-fit: contain; }
     .co { font-size: 18px; font-weight: 800; }
-    .tag { margin-top: 3px; font-size: 10px; letter-spacing: 0.14em; color: #64748b; }
+    .dept { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .dept-tag { font-size: 9px; font-weight: 800; color: #64748b; letter-spacing: 0.12em; text-transform: uppercase; }
+    .dept-name { font-size: 12px; font-weight: 800; color: #ea580c; letter-spacing: -0.01em; }
+    .dept-tag + .dept-name { padding-left: 6px; border-left: 1.5px solid #cbd5e1; }
     .addr { margin-top: 6px; white-space: pre-line; font-size: 11px; color: #475569; line-height: 1.4; }
     .doc { text-align: right; }
     .doc h1 { margin: 0; color: ${BLUE}; font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; }
@@ -300,7 +307,7 @@ function buildPackageHtml(draft: PackageDraft): string {
         ${logo}
         <div>
           <div class="co">${escapeHtml(draft.fromName)}</div>
-          <div class="tag">${escapeHtml(draft.companyTagline)}</div>
+          ${draft.companyTagline.trim() || draft.fromDepartment.trim() ? `<div class="dept">${draft.companyTagline.trim() ? `<span class="dept-tag">${escapeHtml(draft.companyTagline.trim())}</span>` : ""}${draft.fromDepartment.trim() ? `<span class="dept-name">${escapeHtml(draft.fromDepartment.trim())}</span>` : ""}</div>` : ""}
           ${draft.fromAddress.trim() ? `<div class="addr">${escapeHtml(draft.fromAddress)}</div>` : ""}
         </div>
       </div>
@@ -596,6 +603,7 @@ export default function PackageInvoicesPage() {
       discount: draft.discount,
       fromName: draft.fromName,
       companyTagline: draft.companyTagline,
+      fromDepartment: draft.fromDepartment,
       fromAddress: draft.fromAddress,
       companyWebsite: draft.companyWebsite,
       footerPhone: draft.footerPhone,
@@ -705,7 +713,8 @@ export default function PackageInvoicesPage() {
                 ) : null}
                 <div className="min-w-0">
                   <input aria-label="Company name" value={draft.fromName} onChange={(e) => set({ fromName: e.target.value })} placeholder="Company name" className={cn(ed, "block text-lg font-extrabold")} />
-                  <input aria-label="Tagline" value={draft.companyTagline} onChange={(e) => set({ companyTagline: e.target.value })} placeholder="Tagline" className={cn(ed, "block text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500")} />
+                  <input aria-label="Tagline" value={draft.companyTagline} onChange={(e) => set({ companyTagline: e.target.value })} placeholder="Tagline (e.g. Engineering & Technologies)" className={cn(ed, "block text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500")} />
+                  <input aria-label="Department" value={draft.fromDepartment} onChange={(e) => set({ fromDepartment: e.target.value })} placeholder="Department (e.g. Honic Market)" className={cn(ed, "block text-xs font-extrabold text-orange-600")} />
                   <textarea aria-label="Company address" value={draft.fromAddress} onChange={(e) => set({ fromAddress: e.target.value })} placeholder="Office address" rows={Math.max(1, draft.fromAddress.split("\n").length)} className={cn(ed, "mt-1 block resize-none text-xs leading-5 text-slate-500 [field-sizing:content]")} />
                 </div>
               </div>

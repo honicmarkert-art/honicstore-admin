@@ -26,6 +26,10 @@ import {
   type TechnicalReportDefaults,
 } from "@/lib/technical-report-defaults"
 
+/** Report header: company, then the tagline, then the department (same as invoices) */
+const COMPANY_TAGLINE = "Engineering & Technologies"
+const REPORT_DEPARTMENT = "Honic Market"
+
 const INV = {
   blue: "#184a96",
   lineGray: "#cbd5e1",
@@ -237,7 +241,8 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
   const [fromEmail, setFromEmail] = useState(defaults.fromEmail)
   const [fromPhone, setFromPhone] = useState(defaults.fromPhone)
   const [companyWebsite, setCompanyWebsite] = useState(defaults.companyWebsite)
-  const [companyTagline, setCompanyTagline] = useState(defaults.companyTagline)
+  const [companyTagline, setCompanyTagline] = useState(COMPANY_TAGLINE)
+  const [fromDepartment, setFromDepartment] = useState(REPORT_DEPARTMENT)
   const [footerPhone, setFooterPhone] = useState(defaults.footerPhone)
   const [footerEmail, setFooterEmail] = useState(defaults.footerEmail)
   const [footerAddress, setFooterAddress] = useState(defaults.footerAddress)
@@ -303,7 +308,10 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
         setFromEmail(String(p.fromEmail || defaults.fromEmail))
         setFromPhone(String(p.fromPhone || defaults.fromPhone))
         setCompanyWebsite(String(p.companyWebsite || defaults.companyWebsite))
-        setCompanyTagline(String(p.companyTagline || defaults.companyTagline))
+        // the header: company, then the tagline, then the department (old tagline becomes the company tagline)
+        const loadedTagline = String(p.companyTagline || "").trim()
+        setCompanyTagline(!loadedTagline || /^engineering solutions and related technologies$/i.test(loadedTagline) ? COMPANY_TAGLINE : loadedTagline)
+        setFromDepartment(typeof p.fromDepartment === "string" ? p.fromDepartment : REPORT_DEPARTMENT)
         setFooterPhone(String(p.footerPhone || defaults.footerPhone))
         setFooterEmail(String(p.footerEmail || defaults.footerEmail))
         setFooterAddress(String(p.footerAddress || defaults.footerAddress))
@@ -467,6 +475,7 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
     fromPhone,
     companyWebsite,
     companyTagline,
+    fromDepartment,
     footerPhone,
     footerEmail,
     footerAddress,
@@ -578,7 +587,10 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
         .band { height:4px; background:${INV.blue}; }
         .head { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; padding:14px 0 10px; }
         .co { font-size:15px; font-weight:800; letter-spacing:0.01em; }
-        .tag { font-size:9px; letter-spacing:0.14em; color:#64748b; font-weight:700; margin-top:3px; text-transform:uppercase; }
+        .dept { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:3px; }
+        .dept-tag { font-size:9px; letter-spacing:0.12em; color:#64748b; font-weight:800; text-transform:uppercase; }
+        .dept-name { font-size:11px; font-weight:800; color:#ea580c; }
+        .dept-tag + .dept-name { padding-left:6px; border-left:1.5px solid #cbd5e1; }
         .doc-type { font-size:18px; font-weight:900; letter-spacing:0.08em; color:${INV.blue}; text-align:right; }
         .meta-table, .equip-table { width:100%; border-collapse:collapse; margin-top:12px; font-size:11px; }
         .meta-table td, .equip-table td { border:1px solid #cbd5e1; padding:7px 9px; vertical-align:top; }
@@ -609,7 +621,7 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
             ${logoHtml}
             <div>
               <div class="co">${escapeHtml(fromName)}</div>
-              <div class="tag">${escapeHtml(companyTagline)}</div>
+              ${companyTagline.trim() || fromDepartment.trim() ? `<div class="dept">${companyTagline.trim() ? `<span class="dept-tag">${escapeHtml(companyTagline.trim())}</span>` : ""}${fromDepartment.trim() ? `<span class="dept-name">${escapeHtml(fromDepartment.trim())}</span>` : ""}</div>` : ""}
               <div style="font-size:10px;color:#64748b;margin-top:4px;">${escapeHtml(fromEmail)} · ${escapeHtml(fromPhone)}</div>
             </div>
           </div>
@@ -776,6 +788,7 @@ export function TechnicalReportsStudio({ agreementMode = false }: { agreementMod
                     <div className="min-w-0 flex-1">
                       <p className="text-[15px] font-extrabold tracking-tight"><DocText edit={edit} label="Company name" value={fromName} onChange={setFromName} /></p>
                       <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500"><DocText edit={edit} label="Company tagline" value={companyTagline} onChange={setCompanyTagline} fallback="" /></p>
+                      <p className="text-[11px] font-extrabold text-orange-600"><DocText edit={edit} label="Department" value={fromDepartment} onChange={setFromDepartment} fallback="" /></p>
                       <p className="mt-1 text-[10px] text-slate-500">
                         <DocText edit={edit} inline label="Company email" value={fromEmail} onChange={setFromEmail} /> · <DocText edit={edit} inline label="Company phone" value={fromPhone} onChange={setFromPhone} />
                       </p>
