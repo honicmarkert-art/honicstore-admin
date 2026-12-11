@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { useProjectYear } from '@/contexts/project-year-context'
 import { AlarmClock, Ban, BadgeCheck, CheckCircle2, ChevronDown, CircleDashed, ClipboardList, Eye, FileSignature, FileText, Layers, Package, Pencil, Plus, Printer, Search, Trash2, Truck, Users, Wallet, Wrench, X } from 'lucide-react'
 import { Badge, Empty, Notice, Pager, Stat, input, send, tsh, when, useAdmin } from '@/components/kit'
-import { useIsOwner } from '@/components/role'
+import { useCanFinance, useIsOwner } from '@/components/role'
 import { KIND_LABEL, editorHref, isKind, paymentsHref, type DocKind, type DocScope } from '@/lib/documents'
 import { printSignOffSheet } from '@/lib/signoff-sheet'
 
@@ -106,11 +106,10 @@ function Segmented<T extends string>({ value, onChange, items, label }: { value:
 }
 
 /** The summary cards for the open tab: each type shows only what belongs to it. */
-function SummaryCards({ kinds, kind, s, onKind }: { kinds: DocKind[]; kind: Kind; s: Summary | undefined; onKind: (k: Kind) => void }) {
+function SummaryCards({ kinds, kind, s, onKind, seeMoney }: { kinds: DocKind[]; kind: Kind; s: Summary | undefined; onKind: (k: Kind) => void; seeMoney: boolean }) {
   const v = (x: React.ReactNode) => (s ? x : '…')
   // staff never see money totals (the API sends them none): show a dash
-  const owner = useIsOwner()
-  const money = (n: number) => (owner ? tsh(n) : '—')
+  const money = (n: number) => (seeMoney ? tsh(n) : '—')
   const extra = s ? `${s.hidden} hidden · ${s.void} void` : ''
   if (kind === 'all') {
     return (
@@ -190,6 +189,7 @@ type ListOpts = {
 function DocumentsInner({ scope, financeYear, startKind, noTitle }: { scope: DocScope } & ListOpts) {
   const sp = useSearchParams()
   const isOwner = useIsOwner()
+  const finance = useCanFinance()
   const kinds = KINDS_FOR[scope]
   const askedKind = sp.get('kind')
   const [kind, setKind] = useState<Kind>(isKind(askedKind) && kinds.includes(askedKind as DocKind) ? (askedKind as DocKind) : startKind || 'all')
@@ -378,7 +378,7 @@ function DocumentsInner({ scope, financeYear, startKind, noTitle }: { scope: Doc
         ))}
       </nav>
 
-      <SummaryCards kinds={kinds} kind={kind} s={s} onKind={pickKind} />
+      <SummaryCards kinds={kinds} kind={kind} s={s} onKind={pickKind} seeMoney={isOwner || (scope === 'project' && finance)} />
 
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
 

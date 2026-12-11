@@ -13,6 +13,8 @@ const Create = z.object({
   password: STAFF_PASSWORD,
   /** may use the documents area (invoices, quotations, delivery notes, reports, agreements) */
   documents: z.boolean().optional().default(false),
+  /** may see project finance Overview and Invoices (Spending is open to every account) */
+  finance: z.boolean().optional().default(false),
 })
 
 /**
@@ -35,7 +37,7 @@ export const POST = withAdmin(async ({ db, request, user, audit }) => {
   const id = data.user.id
 
   // the sign-up trigger made the profile; make it a staff admin
-  const { error: rErr } = await db.from('admin_roles').upsert({ user_id: id, role: 'staff', can_documents: b!.documents, created_by: user.id, updated_at: new Date().toISOString() })
+  const { error: rErr } = await db.from('admin_roles').upsert({ user_id: id, role: 'staff', can_documents: b!.documents, can_project_finance: b!.finance, created_by: user.id, updated_at: new Date().toISOString() })
   const { error: pErr } = rErr ? { error: rErr } : await db.from('profiles').update({ is_admin: true, full_name: b!.name }).eq('id', id)
   if (rErr || pErr) {
     await db.from('admin_roles').delete().eq('user_id', id)
@@ -43,7 +45,7 @@ export const POST = withAdmin(async ({ db, request, user, audit }) => {
     return adminError('Could not create the account. Try again.', 500)
   }
 
-  await audit('TEAM_MEMBER_CREATED', { resourceType: 'admin', resourceId: id, email: b!.email, newRole: 'staff', documents: b!.documents })
+  await audit('TEAM_MEMBER_CREATED', { resourceType: 'admin', resourceId: id, email: b!.email, newRole: 'staff', documents: b!.documents, finance: b!.finance })
   await alertOwners(db, `A staff account was created for ${b!.name} (${b!.email}).`, clientIp(request))
   return adminJson({ ok: true, note: 'Give them the email and password. At first sign-in they set up two-step verification on their phone, and they can change the password under "Your account".' })
 })

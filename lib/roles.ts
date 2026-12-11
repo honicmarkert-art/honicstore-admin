@@ -9,6 +9,9 @@
  * count, and see and add expenses (all days; only owners cancel them).
  * Documents (invoices, quotations, delivery notes, technical reports, agreements): owners always; staff
  * only when an owner allows it for that account (admin_roles.can_documents, Admin team page).
+ * Project finance: Spending is open to every account (staff see only the costs they recorded; only owners
+ * remove costs or set budgets). Overview, Invoices and each project's finance page: owners always; staff only
+ * when an owner allows it (admin_roles.can_project_finance, Admin team page).
  * Checked on the server for every API call (lib/route.ts) and every page (app/(panel)/layout.tsx);
  * the menu only hides what the server already refuses.
  */
@@ -27,7 +30,9 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/system(\/|$)/ },
   { path: /^\/api\/admins(\/|$)/ },
   { path: /^\/api\/reports(\/|$)/ },
-  { path: /^\/api\/project-finance(\/|$)/ }, // project finance portal: ledger, budgets, reports
+  { path: /^\/api\/project-finance\/budgets(\/|$)/ }, // project budgets
+  { path: /^\/api\/project-finance\/costs$/, methods: ['DELETE'] }, // remove a general cost (staff may add them)
+  { path: /^\/api\/projects\/[^/]+\/costs$/, methods: ['DELETE'] }, // remove a project cost (staff may add them)
   { path: /^\/api\/shop-money$/ }, // profit and cash flow
   { path: /^\/api\/shop-money\/(stock|costs)(\/|$)/ },
   { path: /^\/api\/shop-money\/expenses\/[^/]+$/, methods: ['DELETE'] }, // cancel an expense (staff may add them)
@@ -39,7 +44,7 @@ const OWNER_API: Rule[] = [
   { path: /^\/api\/invoices\/[^/]+$/, methods: ['DELETE'] }, // void a document
 ]
 
-const OWNER_PAGES = [/^\/payouts(\/|$)/, /^\/plans(\/|$)/, /^\/coupons(\/|$)/, /^\/email(\/|$)/, /^\/whatsapp(\/|$)/, /^\/security(\/|$)/, /^\/system(\/|$)/, /^\/admins(\/|$)/, /^\/reports(\/|$)/, /^\/project-finance(\/|$)/, /^\/shop-money\/?$/, /^\/shop-money\/(stock|costs)(\/|$)/,
+const OWNER_PAGES = [/^\/payouts(\/|$)/, /^\/plans(\/|$)/, /^\/coupons(\/|$)/, /^\/email(\/|$)/, /^\/whatsapp(\/|$)/, /^\/security(\/|$)/, /^\/system(\/|$)/, /^\/admins(\/|$)/, /^\/reports(\/|$)/, /^\/shop-money\/?$/, /^\/shop-money\/(stock|costs)(\/|$)/,
   /^\/invoices\/list\/[^/]+/, /^\/projects\/invoices\/list\/[^/]+/] // sales history and invoice payments
 
 export function ownerOnlyApi(pathname: string, method: string) {
@@ -56,5 +61,11 @@ const DOCUMENT_PAGES = [
 ]
 export const documentsApi = (pathname: string) => DOCUMENT_API.some((r) => r.test(pathname))
 export const documentsPage = (pathname: string) => DOCUMENT_PAGES.some((r) => r.test(pathname))
+
+/** Project finance Overview, Invoices and a project's finance: staff need can_project_finance (owners always). */
+const FINANCE_API = [/^\/api\/project-finance$/]
+const FINANCE_PAGES = [/^\/project-finance\/?$/, /^\/project-finance\/invoices(\/|$)/, /^\/project-finance\/[0-9a-f-]{36}(\/|$)/]
+export const financeApi = (pathname: string) => FINANCE_API.some((r) => r.test(pathname))
+export const financePage = (pathname: string) => FINANCE_PAGES.some((r) => r.test(pathname))
 
 export const roleLabel = (r: AdminRole) => (r === 'owner' ? 'Owner' : 'Staff')

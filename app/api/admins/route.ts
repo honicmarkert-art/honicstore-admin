@@ -10,14 +10,15 @@ export const runtime = 'nodejs'
 export const GET = withAdmin(async ({ db, user }) => {
   const { data: people } = await db.from('profiles').select('id, full_name, email, is_active').eq('is_admin', true).order('full_name')
   const ids = (people || []).map((p) => p.id as string)
-  const { data: roles } = ids.length ? await db.from('admin_roles').select('user_id, role, created_at, can_documents').in('user_id', ids) : { data: [] }
+  const { data: roles } = ids.length ? await db.from('admin_roles').select('user_id, role, created_at, can_documents, can_project_finance').in('user_id', ids) : { data: [] }
   const role = new Map((roles || []).map((r) => [r.user_id as string, r]))
   const team = await Promise.all((people || []).map(async (p) => {
     const { data } = await db.auth.admin.getUserById(p.id as string).catch(() => ({ data: { user: null } }))
     const u = data?.user
     return {
       id: p.id, name: p.full_name || '', email: p.email || u?.email || '', active: p.is_active !== false,
-      role: role.get(p.id as string)?.role === 'owner' ? 'owner' : 'staff', documents: role.get(p.id as string)?.role === 'owner' || role.get(p.id as string)?.can_documents === true, since: role.get(p.id as string)?.created_at || null,
+      role: role.get(p.id as string)?.role === 'owner' ? 'owner' : 'staff', documents: role.get(p.id as string)?.role === 'owner' || role.get(p.id as string)?.can_documents === true,
+      finance: role.get(p.id as string)?.role === 'owner' || role.get(p.id as string)?.can_project_finance === true, since: role.get(p.id as string)?.created_at || null,
       twoStep: (u?.factors || []).some((f) => f.status === 'verified'), lastSignIn: u?.last_sign_in_at || null, you: p.id === user.id,
     }
   }))

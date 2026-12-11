@@ -4,6 +4,8 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { PageHeader } from '@/components/kit'
 import Link from 'next/link'
+import { useCanFinance } from '@/components/role'
+import { financePage } from '@/lib/roles'
 import { currentProjectYear, projectYearOptions, projectYearSpan } from '@/lib/project-year'
 
 const TABS = [
@@ -27,6 +29,8 @@ export function FinanceHeader({ title, text, children }: { title: string; text?:
   const pathname = usePathname()
   const sp = useSearchParams()
   const pick = (v: string) => { const q = new URLSearchParams(sp.toString()); q.set('year', v); router.replace(`${pathname}?${q.toString()}`) }
+  const finance = useCanFinance()
+  const tabs = TABS.filter((t) => finance || !financePage(t.href)) // Overview and Invoices only for allowed accounts
   const on = (t: (typeof TABS)[number]) => (t.exact ? pathname === t.href : pathname === t.href || pathname.startsWith(`${t.href}/`))
   return (
     <>
@@ -44,7 +48,7 @@ export function FinanceHeader({ title, text, children }: { title: string; text?:
       </PageHeader>
       {/* tabs keep the chosen year */}
       <nav aria-label="Project finance" className="no-print -mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-slate-200 px-1 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <Link key={t.href} href={`${t.href}?${yearQuery(year)}`} aria-current={on(t) ? 'page' : undefined}
             className={`shrink-0 rounded-lg px-3 py-1.5 text-sm ${on(t) ? 'bg-slate-900 font-semibold text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{t.label}</Link>
         ))}

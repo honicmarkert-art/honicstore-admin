@@ -8,10 +8,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Toaster } from '@/components/toaster'
-import { DocumentsProvider, RoleProvider } from '@/components/role'
+import { DocumentsProvider, FinanceProvider, RoleProvider } from '@/components/role'
 import { GlobalSearch } from '@/components/global-search'
 import { clearAdminCache } from '@/components/kit'
-import { documentsPage, ownerOnlyPage, roleLabel, type AdminRole } from '@/lib/roles'
+import { documentsPage, financePage, ownerOnlyPage, roleLabel, type AdminRole } from '@/lib/roles'
 import {
   ArrowLeft, BarChart3, Boxes, Plane, ExternalLink, FileText, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, LogOut, Mail, Menu, MessageCircle,
   MessageSquare, Package, ShieldCheck, ShoppingCart, Store, TicketPercent, UserCog, Users, Wallet, X, BadgePercent, Landmark } from 'lucide-react'
@@ -78,7 +78,7 @@ const SHOP_URL = (process.env.NEXT_PUBLIC_SITE_URL || '/').replace(/\/$/, '') ||
 const readShared = () => { try { return Number(localStorage.getItem(ACTIVE_KEY)) || 0 } catch { return 0 } }
 const writeShared = (t: number) => { try { localStorage.setItem(ACTIVE_KEY, String(t)) } catch { /* private mode */ } }
 
-export function AdminShell({ name, email, role, documents, children }: { name: string; email: string; role: AdminRole; documents: boolean; children: React.ReactNode }) {
+export function AdminShell({ name, email, role, documents, finance, children }: { name: string; email: string; role: AdminRole; documents: boolean; finance: boolean; children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -134,7 +134,7 @@ export function AdminShell({ name, email, role, documents, children }: { name: s
         <span className="leading-tight"><span className="block font-black tracking-tight text-white">Honic</span><span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-orange-300">Admin</span></span>
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {NAV.map((g) => ({ ...g, items: g.items.filter((i) => (role === 'owner' || !ownerOnlyPage(i.href)) && (documents || !documentsPage(i.href))) })).filter((g) => g.items.length).map((g) => (
+        {NAV.map((g) => ({ ...g, items: g.items.map((i) => (!finance && financePage(i.href) ? { ...i, href: '/project-finance/spending' } : i)).filter((i) => (role === 'owner' || !ownerOnlyPage(i.href)) && (documents || !documentsPage(i.href))) })).filter((g) => g.items.length).map((g) => (
           <div key={g.group || 'home'}>
             {g.group && <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">{g.group}</p>}
             <ul className="space-y-0.5">
@@ -163,6 +163,7 @@ export function AdminShell({ name, email, role, documents, children }: { name: s
   return (
     <RoleProvider value={role}>
     <DocumentsProvider value={documents}>
+    <FinanceProvider value={finance}>
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 bg-slate-900 lg:block">{sidebar}</aside>
       {open && (
@@ -188,6 +189,7 @@ export function AdminShell({ name, email, role, documents, children }: { name: s
         <Toaster />
       </div>
     </div>
+    </FinanceProvider>
     </DocumentsProvider>
     </RoleProvider>
   )

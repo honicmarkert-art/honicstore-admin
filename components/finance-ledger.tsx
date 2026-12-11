@@ -9,6 +9,7 @@ import { downloadExcel } from '@/components/finance-header'
 import { COST_KINDS, COST_LABEL, PAID_VIA_LABEL, type CostKind, type PaidVia } from '@/lib/projects'
 import { monthLabel, type LedgerEntry } from '@/lib/project-finance'
 import { editorHref } from '@/lib/documents'
+import { useIsOwner } from '@/components/role'
 
 const date = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -19,6 +20,7 @@ export function FinanceLedger({ entries, title = 'Money in & out', showProject =
   const [month, setMonth] = useState('all')
   const [project, setProject] = useState('all')
   const [q, setQ] = useState('')
+  const owner = useIsOwner() // only owners remove costs
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const months = useMemo(() => [...new Set(entries.map((e) => e.date.slice(0, 7)))].sort().reverse(), [entries])
@@ -135,7 +137,7 @@ export function FinanceLedger({ entries, title = 'Money in & out', showProject =
             <td className={`${td} whitespace-nowrap text-right`}>
               <span className="no-print inline-flex items-center gap-1">
                 {e.receipt && <a href={e.receipt} target="_blank" rel="noopener noreferrer" aria-label="Open receipt" title="Receipt" className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"><Receipt className="h-4 w-4" /></a>}
-                {e.direction === 'out' && <button type="button" onClick={() => remove(e)} disabled={busy === e.id} aria-label="Remove cost" title="Remove (kept in the security log)" className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>}
+                {owner && e.direction === 'out' && <button type="button" onClick={() => remove(e)} disabled={busy === e.id} aria-label="Remove cost" title="Remove (kept in the security log)" className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>}
               </span>
             </td>
           </tr>

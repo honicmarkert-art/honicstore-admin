@@ -7,7 +7,7 @@ import { FinanceHeader, useFinanceYear, yearQuery } from '@/components/finance-h
 import { FinanceLedger } from '@/components/finance-ledger'
 import { ProjectSpendingForm } from '@/components/project-spending-form'
 import { OPEN_STAGES, type Stage } from '@/lib/projects'
-import type { FinanceData } from '@/lib/project-finance'
+import type { LedgerEntry } from '@/lib/project-finance'
 
 export default function SpendingPage() {
   return <Suspense fallback={null}><Spending /></Suspense>
@@ -15,7 +15,7 @@ export default function SpendingPage() {
 
 function Spending() {
   const year = useFinanceYear()
-  const { data, error, reload } = useAdmin<FinanceData>(`/api/project-finance?${yearQuery(year)}`)
+  const { data, error, reload } = useAdmin<{ projects: { id: string; client: string; title: string | null; stage: string }[]; ledger: LedgerEntry[]; mineOnly: boolean }>(`/api/project-finance/spending?${yearQuery(year)}`)
   // open projects first, then the rest, by name
   const projects = useMemo(() => (data?.projects || [])
     .map((p) => ({ id: p.id, name: p.title ? `${p.title} (${p.client})` : p.client, open: OPEN_STAGES.includes(p.stage as Stage) }))
@@ -29,7 +29,7 @@ function Spending() {
         <Card title="Record spending" className="self-start">
           {!data ? <div className="h-72 animate-pulse rounded-xl bg-slate-100" /> : <ProjectSpendingForm projects={projects} onSaved={reload} />}
         </Card>
-        {data && <FinanceLedger entries={out} title="Money used" spendingOnly fileName="honic-projects-spending.xlsx" onChanged={reload} />}
+        {data && <FinanceLedger entries={out} title={data.mineOnly ? 'Money you recorded' : 'Money used'} spendingOnly fileName="honic-projects-spending.xlsx" onChanged={reload} />}
       </div>
     </>
   )

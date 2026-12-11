@@ -26,7 +26,8 @@ function itemList(v: unknown): Item[] {
 }
 const today = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10) // Tanzania date
 export const GET = withAdmin(async ({ db, request, profile }) => {
-  const staff = profile.role !== 'owner' // staff never see money amounts (lib/hide-money.ts)
+  // staff never see money amounts (lib/hide-money.ts), except project documents for accounts allowed project finance
+  const staff = profile.role !== 'owner' && !(profile.finance && request.nextUrl.searchParams.get('scope') === 'project')
   const sp = request.nextUrl.searchParams
   const kind = sp.get('kind')
   const scope = sp.get('scope') === 'project' ? 'project' : sp.get('scope') === 'main' ? 'main' : 'all'

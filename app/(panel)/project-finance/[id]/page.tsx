@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { ExternalLink, Eye, FileText, Pencil, Wallet } from 'lucide-react'
 import { Badge, Btn, Card, Empty, Notice, PageHeader, Stat, input, send, tsh, when, useAdmin } from '@/components/kit'
 import { FinanceLedger } from '@/components/finance-ledger'
+import { useIsOwner } from '@/components/role'
 import { KIND_LABEL, editorHref, isKind, paymentsHref } from '@/lib/documents'
 import { ProjectSpendingForm } from '@/components/project-spending-form'
 import { COST_KINDS, COST_LABEL, STAGE_LABEL, type CostKind, type Stage } from '@/lib/projects'
@@ -21,6 +22,7 @@ const TONE = { over: 'red', near: 'orange', ok: 'green', none: 'slate' } as cons
 function One({ id }: { id: string }) {
   const { data, error, reload } = useAdmin<FinanceData>(`/api/project-finance?project=${encodeURIComponent(id)}`)
   const p = data?.projects[0]
+  const owner = useIsOwner() // only owners set budgets
   const [edit, setEdit] = useState<Record<CostKind, string> | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
@@ -53,7 +55,7 @@ function One({ id }: { id: string }) {
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <Card title="Budget against spent" action={edit ? null : <Btn small onClick={startEdit}>{p.budgetTotal ? 'Change budget' : 'Set budget'}</Btn>}>
+        <Card title="Budget against spent" action={edit || !owner ? null : <Btn small onClick={startEdit}>{p.budgetTotal ? 'Change budget' : 'Set budget'}</Btn>}>
           {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
           <ul className="space-y-3">
             {COST_KINDS.map((k) => {
@@ -84,7 +86,7 @@ function One({ id }: { id: string }) {
               <Btn variant="primary" busy={busy} onClick={saveBudget}>Save budget</Btn>
             </div>
           )}
-          {!edit && !p.budgetTotal && <p className="mt-3 text-xs text-slate-500">Set a budget per cost type to see what is left and get a warning when spending goes over.</p>}
+          {!edit && !p.budgetTotal && owner && <p className="mt-3 text-xs text-slate-500">Set a budget per cost type to see what is left and get a warning when spending goes over.</p>}
         </Card>
         <Card title="Record spending" className="self-start"><ProjectSpendingForm projectId={p.id} onSaved={reload} /></Card>
       </div>
