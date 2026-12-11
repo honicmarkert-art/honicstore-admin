@@ -11,7 +11,8 @@ export default function ProjectDashboardDeliveryNotePage() {
       lockDocumentKind
       initialValues={{
         fromName: "Honic Company Limited",
-        companyTagline: "INOVATIONS AND RESEARCH",
+        companyTagline: "Engineering & Technologies",
+        fromDepartment: "Innovation & Research",
         companyWebsite: "share.honiccompany.com",
       }}
     />

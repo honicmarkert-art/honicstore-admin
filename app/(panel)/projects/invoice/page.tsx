@@ -9,7 +9,8 @@ export default function ProjectDashboardInvoicePage() {
       savedListHref="/projects/invoices/list"
       initialValues={{
         fromName: "Honic Company Limited",
-        companyTagline: "INOVATIONS AND RESEARCH",
+        companyTagline: "Engineering & Technologies",
+        fromDepartment: "Innovation & Research",
         companyWebsite: "share.honiccompany.com",
       }}
       extraTables={{
