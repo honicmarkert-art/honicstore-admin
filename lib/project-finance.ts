@@ -14,13 +14,19 @@ export type FinanceProject = {
   id: string; client: string; title: string | null; stage: string; category: string | null; start: string; year: number
   invoiced: number; received: number; owed: number; spent: number; profit: number; cash: number
   spentBy: Record<CostKind, number>; budget: Record<CostKind, number>; budgetTotal: number; invoices: number
+  /** every document of the project (invoices, quotations, delivery notes…), newest first; void ones included */
+  documents: FinanceDoc[]
 }
+
+export type FinanceDoc = { id: string; kind: string; number: string | null; total: number; paid: number; void: boolean; hidden: boolean; date: string; due: string | null }
 
 export type LedgerEntry = {
   id: string; date: string; direction: 'in' | 'out'; amount: number; balance: number
   projectId: string; project: string
   /** in: invoice number; out: cost type */
   ref: string; kind: CostKind | null
+  /** in: the invoice the payment was made on */
+  invoiceId: string | null
   supplier: string; payee: string; paidVia: string | null; note: string; receipt: string | null
 }
 

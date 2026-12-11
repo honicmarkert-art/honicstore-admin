@@ -36,12 +36,12 @@ export const GET = withAdmin(async ({ db, request }) => {
   const entries: Omit<LedgerEntry, 'balance'>[] = [
     ...payments.filter((p) => !p.invoices.is_void).map((p) => ({
       id: `in-${p.id}`, date: (p.paid_on || p.created_at).slice(0, 10), direction: 'in' as const, amount: Number(p.amount || 0),
-      projectId: p.invoices.project_id, project: nameOf.get(p.invoices.project_id) || '', ref: p.invoices.invoice_number || 'Invoice', kind: null,
+      projectId: p.invoices.project_id, project: nameOf.get(p.invoices.project_id) || '', ref: p.invoices.invoice_number || 'Invoice', kind: null, invoiceId: p.invoice_id,
       supplier: '', payee: '', paidVia: null, note: p.note || '', receipt: null,
     })),
     ...rows.flatMap((p) => p.costs.map((c) => ({
       id: `out-${c.id}`, date: c.spent_on, direction: 'out' as const, amount: Number(c.amount || 0),
-      projectId: p.id, project: nameOf.get(p.id) || '', ref: COST_LABEL[c.kind as CostKind] || c.kind, kind: c.kind as CostKind,
+      projectId: p.id, project: nameOf.get(p.id) || '', ref: COST_LABEL[c.kind as CostKind] || c.kind, kind: c.kind as CostKind, invoiceId: null,
       supplier: c.supplier || '', payee: c.payee || '', paidVia: c.paid_via, note: c.note || '', receipt: c.receipt_url,
     }))),
   ].sort((a, b) => a.date.localeCompare(b.date) || (a.direction === b.direction ? 0 : a.direction === 'in' ? -1 : 1))
@@ -54,6 +54,7 @@ export const GET = withAdmin(async ({ db, request }) => {
       id: p.id, client: p.client_name, title: p.title, stage: p.stage, category: p.category, start, year: projectYearOf(start),
       invoiced: p.money.invoiced, received: p.money.received, owed: p.money.owed, spent: p.money.spentTotal,
       profit: p.money.margin, cash: p.money.cash, spentBy: p.money.spent, budget: p.money.budget, budgetTotal: p.money.budgetTotal, invoices: p.money.invoices,
+      documents: p.documents,
     }
   })
   const sum = (f: (p: FinanceProject) => number) => projects.reduce((a, p) => a + f(p), 0)

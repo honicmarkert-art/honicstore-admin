@@ -3,9 +3,10 @@
 /** One project's finance (owners only): budget per cost type against what was spent, spending and its money in & out. */
 import { Suspense, use, useState } from 'react'
 import Link from 'next/link'
-import { ExternalLink } from 'lucide-react'
-import { Badge, Btn, Card, Notice, PageHeader, Stat, input, send, tsh, useAdmin } from '@/components/kit'
+import { ExternalLink, Eye, FileText, Pencil, Wallet } from 'lucide-react'
+import { Badge, Btn, Card, Empty, Notice, PageHeader, Stat, input, send, tsh, when, useAdmin } from '@/components/kit'
 import { FinanceLedger } from '@/components/finance-ledger'
+import { KIND_LABEL, editorHref, isKind, paymentsHref } from '@/lib/documents'
 import { ProjectSpendingForm } from '@/components/project-spending-form'
 import { COST_KINDS, COST_LABEL, STAGE_LABEL, type CostKind, type Stage } from '@/lib/projects'
 import { budgetState, type FinanceData } from '@/lib/project-finance'
@@ -39,6 +40,7 @@ function One({ id }: { id: string }) {
   return (
     <>
       <PageHeader title={p.title || p.client} text={`${p.title ? `${p.client} · ` : ''}${STAGE_LABEL[p.stage as Stage] || p.stage} · started ${new Date(`${p.start}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`} back={{ href: '/project-finance', label: 'Project finance' }}>
+        <a href="#invoices"><Btn><FileText className="h-4 w-4" /> Invoices ({p.documents.filter((d) => d.kind === 'invoice').length})</Btn></a>
         <Link href={`/projects/${p.id}`}><Btn><ExternalLink className="h-4 w-4" /> Open project</Btn></Link>
       </PageHeader>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
@@ -85,6 +87,35 @@ function One({ id }: { id: string }) {
           {!edit && !p.budgetTotal && <p className="mt-3 text-xs text-slate-500">Set a budget per cost type to see what is left and get a warning when spending goes over.</p>}
         </Card>
         <Card title="Record spending" className="self-start"><ProjectSpendingForm projectId={p.id} onSaved={reload} /></Card>
+      </div>
+
+      <div id="invoices" className="mt-5 scroll-mt-20">
+        <Card title="Invoices and documents" pad={false} action={<Link href={`/projects/invoice?clientName=${encodeURIComponent(p.client)}`}><Btn small>New invoice</Btn></Link>}>
+          {p.documents.length === 0 ? <Empty>No invoices yet for this project.</Empty> : (
+            <ul className="divide-y divide-slate-100">
+              {p.documents.map((d) => {
+                const kind = isKind(d.kind) ? d.kind : 'invoice'
+                const owed = d.total - d.paid
+                return (
+                  <li key={d.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 text-sm ${d.void ? 'opacity-60' : ''}`}>
+                    <span className="min-w-0 flex-1">
+                      <Link href={editorHref(kind, 'project', d.id, 'preview')} className="font-bold hover:underline">{d.number || '—'}</Link>{' '}
+                      <span className="text-slate-500">· {KIND_LABEL[kind]} · {when(d.date, false)}</span>{' '}
+                      {d.void ? <Badge tone="red">Void</Badge> : kind === 'invoice' ? (d.total > 0 && owed <= 0 ? <Badge tone="green">Paid</Badge> : d.paid > 0 ? <Badge tone="orange">Part paid</Badge> : <Badge>Not paid</Badge>) : null}
+                      {d.hidden && !d.void && <> <Badge>Hidden</Badge></>}
+                      {kind === 'invoice' && <span className="block text-xs tabular-nums text-slate-500">{tsh(d.total)} · paid {tsh(d.paid)}{owed > 0 && !d.void ? ` · ${tsh(owed)} owed` : ''}{d.due ? ` · due ${when(d.due, false)}` : ''}</span>}
+                    </span>
+                    <span className="flex gap-1">
+                      <Link href={editorHref(kind, 'project', d.id, 'preview')}><Btn small variant="ghost" aria-label="Open"><Eye className="h-4 w-4" /> Open</Btn></Link>
+                      {!d.void && <Link href={editorHref(kind, 'project', d.id, 'edit')}><Btn small variant="ghost" aria-label="Edit"><Pencil className="h-4 w-4" /></Btn></Link>}
+                      {kind === 'invoice' && <Link href={paymentsHref('project', d.id)}><Btn small><Wallet className="h-4 w-4" /> Payments</Btn></Link>}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Card>
       </div>
 
       <div className="mt-5">

@@ -2,11 +2,13 @@
 
 /** Money in and out as one statement: filters, running balance (of what is shown), receipts and Excel download. */
 import { useMemo, useState } from 'react'
+import Link from 'next/link'
 import { ArrowDownLeft, ArrowUpRight, FileSpreadsheet, Receipt, Trash2 } from 'lucide-react'
 import { Btn, Card, Empty, Notice, Table, input, send, td, tsh } from '@/components/kit'
 import { downloadExcel } from '@/components/finance-header'
 import { COST_KINDS, COST_LABEL, PAID_VIA_LABEL, type CostKind, type PaidVia } from '@/lib/projects'
 import { monthLabel, type LedgerEntry } from '@/lib/project-finance'
+import { editorHref } from '@/lib/documents'
 
 const date = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -22,11 +24,14 @@ export function FinanceLedger({ entries, title = 'Money in & out', showProject =
 
   // the balance is counted again for what is shown, oldest first; the list shows newest first
   const shown = useMemo(() => {
+    const out: LedgerEntry[] = []
     let bal = 0
-    return entries
-      .filter((e) => (dir === 'all' || e.direction === dir) && (kind === 'all' || e.kind === kind) && (month === 'all' || e.date.startsWith(month)) && (project === 'all' || e.projectId === project))
-      .map((e) => { bal += e.direction === 'in' ? e.amount : -e.amount; return { ...e, balance: bal } })
-      .reverse()
+    for (const e of entries) {
+      if (!((dir === 'all' || e.direction === dir) && (kind === 'all' || e.kind === kind) && (month === 'all' || e.date.startsWith(month)) && (project === 'all' || e.projectId === project))) continue
+      bal += e.direction === 'in' ? e.amount : -e.amount
+      out.push({ ...e, balance: bal })
+    }
+    return out.reverse()
   }, [entries, dir, kind, month, project])
   const moneyIn = shown.filter((e) => e.direction === 'in').reduce((a, e) => a + e.amount, 0)
   const moneyOut = shown.filter((e) => e.direction === 'out').reduce((a, e) => a + e.amount, 0)
@@ -69,7 +74,9 @@ export function FinanceLedger({ entries, title = 'Money in & out', showProject =
             <td className={td}>
               <span className="flex items-start gap-2">
                 {e.direction === 'in' ? <ArrowDownLeft className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> : <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />}
-                <span className="min-w-0">{what(e)}{e.paidVia && <span className="block text-xs text-slate-500">{PAID_VIA_LABEL[e.paidVia as PaidVia] || e.paidVia}</span>}</span>
+                <span className="min-w-0">{e.invoiceId
+                  ? <>Payment on <Link href={editorHref('invoice', 'project', e.invoiceId, 'preview')} className="font-semibold text-sky-700 underline-offset-2 hover:underline">{e.ref}</Link>{[e.note].filter(Boolean).map((n) => ` · ${n}`)}</>
+                  : what(e)}{e.paidVia && <span className="block text-xs text-slate-500">{PAID_VIA_LABEL[e.paidVia as PaidVia] || e.paidVia}</span>}</span>
               </span>
             </td>
             <td className={`${td} whitespace-nowrap tabular-nums text-emerald-700`}>{e.direction === 'in' ? tsh(e.amount) : ''}</td>

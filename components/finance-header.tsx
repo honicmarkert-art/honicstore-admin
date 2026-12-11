@@ -9,6 +9,7 @@ import { currentProjectYear, projectYearOptions, projectYearSpan } from '@/lib/p
 const TABS = [
   { href: '/project-finance', label: 'Overview', exact: true },
   { href: '/project-finance/ledger', label: 'Money in & out' },
+  { href: '/project-finance/invoices', label: 'Invoices' },
   { href: '/project-finance/spending', label: 'Spending' },
   { href: '/project-finance/reports', label: 'Reports' },
 ]

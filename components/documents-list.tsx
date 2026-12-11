@@ -178,12 +178,21 @@ function SummaryCards({ kinds, kind, s, onKind }: { kinds: DocKind[]; kind: Kind
 
 const iconBtn = 'grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40'
 
-function DocumentsInner({ scope }: { scope: DocScope }) {
+type ListOpts = {
+  /** a project year chosen outside the projects portal (Project finance): null = all years */
+  financeYear?: number | null
+  /** type to open on first */
+  startKind?: DocKind
+  /** leave out the page title (the page shows its own) */
+  noTitle?: boolean
+}
+
+function DocumentsInner({ scope, financeYear, startKind, noTitle }: { scope: DocScope } & ListOpts) {
   const sp = useSearchParams()
   const isOwner = useIsOwner()
   const kinds = KINDS_FOR[scope]
   const askedKind = sp.get('kind')
-  const [kind, setKind] = useState<Kind>(isKind(askedKind) && kinds.includes(askedKind as DocKind) ? (askedKind as DocKind) : 'all')
+  const [kind, setKind] = useState<Kind>(isKind(askedKind) && kinds.includes(askedKind as DocKind) ? (askedKind as DocKind) : startKind || 'all')
   const initialStatus = (['owed', 'paid', 'valid', 'expired', 'hidden', 'void'] as const).find((x) => x === sp.get('status'))
   const [status, setStatus] = useState<Status>(initialStatus || 'all')
   const [confirm, setConfirm] = useState<Confirm>(sp.get('confirm') === 'confirmed' ? 'confirmed' : sp.get('confirm') === 'prepared' ? 'prepared' : 'all')
@@ -192,7 +201,8 @@ function DocumentsInner({ scope }: { scope: DocScope }) {
   const [shopYear, setShopYear] = useState('')
   const wantsAllYears = scope === 'project' && sp.get('year') === 'all'
   useEffect(() => { if (wantsAllYears) projectYear?.setYear(0) }, [wantsAllYears]) // eslint-disable-line react-hooks/exhaustive-deps
-  const year = scope === 'project' ? (projectYear?.year ? String(projectYear.year) : '') : shopYear
+  const year = financeYear !== undefined ? (financeYear ? String(financeYear) : '')
+    : scope === 'project' ? (projectYear?.year ? String(projectYear.year) : '') : shopYear
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
   // a new year starts again on page 1
@@ -324,8 +334,8 @@ function DocumentsInner({ scope }: { scope: DocScope }) {
   return (
     <div className="space-y-5">
       {/* header */}
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
+      <header className={`flex flex-wrap items-end gap-3 ${noTitle ? 'justify-end' : 'justify-between'}`}>
+        {!noTitle && <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wider text-orange-600">{scope === 'project' ? 'Honic Projects' : 'Shop'}</p>
           <h1 className="mt-0.5 text-2xl font-black tracking-tight text-slate-900">{scope === 'project' ? (kind === 'all' ? 'Project documents' : `Project ${KIND_PLURAL[kind].toLowerCase()}`) : kind === 'all' ? 'Documents' : KIND_PLURAL[kind]}</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
@@ -338,7 +348,7 @@ function DocumentsInner({ scope }: { scope: DocScope }) {
               : kind === 'technical_report' ? 'Technical reports by client and category.'
               : 'Signed agreements.'}
           </p>
-        </div>
+        </div>}
         {newDoc ? (
           <Link href={newDoc.href} className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-orange-600"><Plus className="h-4 w-4" /> {newDoc.label}</Link>
         ) : (
@@ -460,6 +470,6 @@ function DocumentsInner({ scope }: { scope: DocScope }) {
 }
 
 /** The document list for one side of the business: the shop (/documents) or Honic Projects (/projects/documents). */
-export function DocumentsList({ scope }: { scope: DocScope }) {
-  return <Suspense fallback={null}><DocumentsInner scope={scope} /></Suspense>
+export function DocumentsList({ scope, ...opts }: { scope: DocScope } & ListOpts) {
+  return <Suspense fallback={null}><DocumentsInner scope={scope} {...opts} /></Suspense>
 }
